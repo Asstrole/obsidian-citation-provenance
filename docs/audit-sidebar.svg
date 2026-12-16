@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 620" width="400" height="620" role="img" aria-labelledby="t d">
+  <title id="t">Provenance audit sidebar preview</title>
+  <desc id="d">Sidebar with a score ring, filter pills, and finding cards for a wrong page, an unverified quote, a retracted source and a missing reference.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b3566"/><stop offset="1" stop-color="#1d4e5f"/></linearGradient>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: #e8e8f0; }
+      .m { fill: #aab0c4; font-size: 11px; }
+      .s { font-size: 12px; font-weight: 600; }
+      .q { font-size: 11px; font-style: italic; fill: #b9bfd3; }
+    </style>
+  </defs>
+  <rect width="400" height="620" rx="16" fill="url(#bg)"/>
+  <rect x="14" y="14" width="372" height="592" rx="14" fill="#ffffff" fill-opacity="0.10" stroke="#ffffff" stroke-opacity="0.25"/>
+
+  <g transform="translate(28 28)">
+    <rect width="74" height="24" rx="8" fill="#fff" fill-opacity="0.12"/><text x="10" y="16" class="m">Audit note</text>
+    <rect x="80" width="106" height="24" rx="8" fill="#fff" fill-opacity="0.12"/><text x="90" y="16" class="m">Check retractions</text>
+    <rect x="192" width="100" height="24" rx="8" fill="#fff" fill-opacity="0.12"/><text x="202" y="16" class="m">Certificate .md</text>
+    <rect x="298" width="46" height="24" rx="8" fill="#fff" fill-opacity="0.12"/><text x="310" y="16" class="m">.csv</text>
+  </g>
+
+  <g transform="translate(28 68)">
+    <rect width="344" height="92" rx="12" fill="#fff" fill-opacity="0.08" stroke="#fff" stroke-opacity="0.18"/>
+    <g transform="translate(46 46)">
+      <circle r="28" fill="none" stroke="#fff" stroke-opacity="0.2" stroke-width="6"/>
+      <circle r="28" fill="none" stroke="#f0a14a" stroke-width="6" stroke-linecap="round" stroke-dasharray="127 176" transform="rotate(-90)"/>
+      <text text-anchor="middle" y="6" font-size="18" font-weight="700">72</text>
+    </g>
+    <text x="96" y="30" class="s">Draft.md</text>
+    <text x="96" y="50" class="m">3 exact, 1 variance, 1 wrong page, 1 unverified</text>
+    <text x="96" y="66" class="m">1 missing ref, 1 orphan, 0 sources unavailable</text>
+    <text x="96" y="82" class="m">Retraction check run: 1 retracted</text>
+  </g>
+
+  <g transform="translate(28 176)">
+    <rect width="40" height="20" rx="10" fill="#7c6cf0"/><text x="12" y="14" font-size="11">All</text>
+    <rect x="46" width="92" height="20" rx="10" fill="none" stroke="#fff" stroke-opacity="0.35"/><text x="56" y="14" class="m">Unverified (1)</text>
+    <rect x="144" width="106" height="20" rx="10" fill="none" stroke="#fff" stroke-opacity="0.35"/><text x="154" y="14" class="m">Page Mismatch (1)</text>
+    <rect x="256" width="92" height="20" rx="10" fill="none" stroke="#fff" stroke-opacity="0.35"/><text x="266" y="14" class="m">Retractions (1)</text>
+    <rect x="0" y="26" width="104" height="20" rx="10" fill="none" stroke="#fff" stroke-opacity="0.35"/><text x="10" y="40" class="m">Missing Refs (2)</text>
+  </g>
+
+  <g transform="translate(28 232)">
+    <rect width="344" height="82" rx="10" fill="#fff" fill-opacity="0.08"/><rect width="5" height="82" rx="2" fill="#e8613c"/>
+    <circle cx="22" cy="20" r="6" fill="#f08a2c"/><text x="36" y="24" class="s">Wrong Page Number</text><text x="318" y="24" class="m">L12</text>
+    <text x="22" y="42" font-size="11" fill="#8fb4ff">Smith &amp; Jones, 2019</text>
+    <text x="22" y="58" class="q">"Models of provenance must remain auditable..."</text>
+    <text x="22" y="74" font-size="11">Cited p. 14; found on p. 13</text>
+  </g>
+  <g transform="translate(28 322)">
+    <rect width="344" height="82" rx="10" fill="#fff" fill-opacity="0.08"/><rect width="5" height="82" rx="2" fill="#e04b4b"/>
+    <circle cx="22" cy="20" r="6" fill="#e04b4b"/><text x="36" y="24" class="s">Unverified Quote</text><text x="318" y="24" class="m">L14</text>
+    <text x="22" y="42" font-size="11" fill="#8fb4ff">Smith &amp; Jones, 2019</text>
+    <text x="22" y="58" class="q">"the proportion of unverified claims fell sharply..."</text>
+    <text x="22" y="74" font-size="11">not found</text>
+  </g>
+  <g transform="translate(28 412)">
+    <rect width="344" height="82" rx="10" fill="#fff" fill-opacity="0.08"/><rect width="5" height="82" rx="2" fill="#e04b4b"/>
+    <circle cx="22" cy="20" r="6" fill="#c0222b"/><text x="36" y="24" class="s">Retracted</text><text x="318" y="24" class="m">L22</text>
+    <text x="22" y="42" font-size="11" fill="#8fb4ff">10.9999/retracted.1</text>
+    <text x="22" y="58" class="q">A fabricated finding</text>
+    <text x="22" y="74" font-size="11">Notice 10.9999/notice.1 (2023-04-09)</text>
+  </g>
+  <g transform="translate(28 502)">
+    <rect width="344" height="82" rx="10" fill="#fff" fill-opacity="0.08"/><rect width="5" height="82" rx="2" fill="#a56be0"/>
+    <circle cx="22" cy="20" r="6" fill="#a56be0"/><text x="36" y="24" class="s">Cited but Missing from References</text><text x="318" y="24" class="m">L16</text>
+    <text x="22" y="42" font-size="11" fill="#8fb4ff">Okafor, 2020</text>
+    <text x="22" y="58" class="q">Okafor (2020)</text>
+    <text x="22" y="74" font-size="11">1 in-text occurrence(s)</text>
+  </g>
+</svg>

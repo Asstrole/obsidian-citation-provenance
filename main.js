@@ -1,0 +1,1934 @@
+/* Citation Provenance Auditor & Claim Guard (MIT) - bundled build */
+"use strict";
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __commonJS = (cb, mod) => function __require() {
+  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+};
+
+// src/core/provenance-core.js
+var require_provenance_core = __commonJS({
+  "src/core/provenance-core.js"(exports2, module2) {
+    "use strict";
+    var DASH_RE = /[\u00AD\-\u2010\u2011\u2012\u2013\u2014\u2015\u2212]/g;
+    var SQUOTE_RE = /[\u2018\u2019\u201A\u201B]/g;
+    var DQUOTE_RE = /[\u201C\u201D\u201E\u201F]/g;
+    var UNIT_RE = /\P{M}\p{M}*|\p{M}+/gu;
+    var MIN_KEY_LEN = 8;
+    function normalizeKey(str) {
+      return String(str || "").normalize("NFKC").replace(SQUOTE_RE, "'").replace(DQUOTE_RE, '"').replace(DASH_RE, "").replace(/\s+/g, "");
+    }
+    function looseKey(str) {
+      return normalizeKey(str).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    }
+    function unitKey(unit, loose) {
+      const s = normalizeKey(unit);
+      return loose ? s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "") : s;
+    }
+    function surnameKey(s) {
+      return String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    }
+    function makeLineMap(text) {
+      const starts = [0];
+      for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
+      return {
+        lineAt(off) {
+          let lo = 0;
+          let hi = starts.length - 1;
+          while (lo < hi) {
+            const mid = lo + hi + 1 >> 1;
+            if (starts[mid] <= off) lo = mid;
+            else hi = mid - 1;
+          }
+          return lo + 1;
+        }
+      };
+    }
+    function maskRanges(text, ranges) {
+      if (!ranges.length) return text;
+      const sorted = ranges.slice().sort((a, b) => a[0] - b[0]);
+      let out = "";
+      let pos = 0;
+      for (const [s, e] of sorted) {
+        if (e <= pos) continue;
+        const from = Math.max(s, pos);
+        out += text.slice(pos, from) + text.slice(from, e).replace(/[^\n]/g, " ");
+        pos = e;
+      }
+      return out + text.slice(pos);
+    }
+    function paragraphRanges(text) {
+      const out = [];
+      let start = 0;
+      const re = /\n[ \t]*\n/g;
+      let m;
+      while (m = re.exec(text)) {
+        out.push([start, m.index]);
+        start = m.index + m[0].length;
+      }
+      out.push([start, text.length]);
+      return out;
+    }
+    function paragraphOf(paras, pos) {
+      for (const p of paras) if (pos >= p[0] && pos <= p[1]) return p;
+      return paras[paras.length - 1];
+    }
+    function findReferencesSection(text) {
+      const re = /^(#{1,6})[ \t]*(references?|reference list|bibliography|works cited|literature cited)[ \t]*#*[ \t]*$/gim;
+      const m = re.exec(text);
+      if (!m) return null;
+      const level = m[1].length;
+      const bodyStart = m.index + m[0].length;
+      const nre = /^(#{1,6})[ \t]+\S/gm;
+      nre.lastIndex = bodyStart;
+      let end = text.length;
+      let n;
+      while (n = nre.exec(text)) {
+        if (n[1].length <= level) {
+          end = n.index;
+          break;
+        }
+      }
+      return { heading: m[0].trim(), level, start: m.index, bodyStart, end };
+    }
+    function prepareBody(text, opts) {
+      const src = String(text || "");
+      const ranges = [];
+      const fm = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(src);
+      if (fm) ranges.push([0, fm[0].length]);
+      for (const re of [/```[\s\S]*?```/g, /~~~[\s\S]*?~~~/g, /<!--[\s\S]*?-->/g, /`[^`\n]+`/g]) {
+        let m;
+        while (m = re.exec(src)) ranges.push([m.index, m.index + m[0].length]);
+      }
+      let masked = maskRanges(src, ranges);
+      const ref = findReferencesSection(masked);
+      if (ref && !(opts && opts.skipReferences === false)) masked = maskRanges(masked, [[ref.start, ref.end]]);
+      return masked;
+    }
+    function parseLocator(raw) {
+      const s = String(raw || "").trim().replace(/[.;]+$/, "");
+      if (!s) return null;
+      const m = /^(pp?\.|paras?\.|¶|sec\.|section|chap\.|ch\.|fig\.|figure|table|vol\.)\s*(.+)$/i.exec(s);
+      let kind = "page";
+      let rest = s;
+      if (m) {
+        kind = /^pp?\./i.test(m[1]) ? "page" : "other";
+        rest = m[2];
+      } else if (!/^[0-9ivxlcdm]+(\s*[-\u2013\u2014]\s*[0-9ivxlcdm]+)?$/i.test(s)) {
+        return null;
+      }
+      const labels = [];
+      if (kind === "page") {
+        for (const part of rest.split(/\s*[,&]\s*|\s+and\s+/i)) {
+          const r = /^(\w+)\s*[-\u2013\u2014]\s*(\w+)$/.exec(part.trim());
+          if (r && /^\d+$/.test(r[1]) && /^\d+$/.test(r[2])) {
+            const a = parseInt(r[1], 10);
+            let bStr = r[2];
+            if (bStr.length < r[1].length) bStr = r[1].slice(0, r[1].length - bStr.length) + bStr;
+            const b = parseInt(bStr, 10);
+            if (b >= a && b - a <= 50) for (let i = a; i <= b; i++) labels.push(String(i));
+            else labels.push(r[1], r[2]);
+          } else if (r) {
+            labels.push(r[1].toLowerCase(), r[2].toLowerCase());
+          } else if (part.trim()) {
+            labels.push(part.trim().toLowerCase());
+          }
+        }
+      }
+      return { raw: s, kind, labels, pageKind: "label" };
+    }
+    var AUTHOR_TOKEN = "\\p{Lu}[\\p{L}'\u2019\\-]+";
+    var AUTHORS_SRC = `${AUTHOR_TOKEN}(?:\\s+(?:&|and)\\s+${AUTHOR_TOKEN}|,\\s+(?:${AUTHOR_TOKEN},\\s+)*(?:&|and)\\s+${AUTHOR_TOKEN}|\\s+et\\s+al\\.)?`;
+    var YEAR_SRC = "(?:1[5-9]\\d{2}|20\\d{2})[a-z]?|n\\.d\\.";
+    var CITEKEY_SRC = "[A-Za-z0-9_][A-Za-z0-9_:.#$%&\\-+?<>~/]*";
+    function cleanCitekey(k) {
+      return k.replace(/[.:;,?\-+/]+$/, "");
+    }
+    function firstAuthorSurname(authors) {
+      const a = String(authors || "").trim();
+      const m = /^(\p{Lu}[\p{L}'\u2019-]*(?:\s+(?:van|von|de|der|den|di|da|del|du|la|le|ten|ter|bin|al)\s+\p{Lu}[\p{L}'\u2019-]*)?)/u.exec(a);
+      return m ? m[1] : a.split(/[,&]/)[0].trim();
+    }
+    function parseApaPart(part) {
+      const re = new RegExp(
+        `^(?:(?:see|e\\.g\\.|cf\\.|also|but see|compare)[,.]?\\s+)*(${AUTHORS_SRC}),?\\s+(${YEAR_SRC})(?:\\s*,\\s*((?:pp?\\.|paras?\\.)\\s*[^;)]+))?\\s*$`,
+        "u"
+      );
+      const m = re.exec(part.trim());
+      if (!m) return null;
+      return { authors: m[1], surname: firstAuthorSurname(m[1]), year: m[2], locator: m[3] ? parseLocator(m[3]) : null, locatorRaw: m[3] || null };
+    }
+    function extractCitations(text, opts) {
+      const original = String(text || "");
+      let work = prepareBody(original, opts);
+      const lm = makeLineMap(original);
+      const out = [];
+      const push = (c) => {
+        c.line = lm.lineAt(c.start);
+        out.push(c);
+      };
+      const mask = (s, e) => {
+        work = work.slice(0, s) + work.slice(s, e).replace(/[^\n]/g, " ") + work.slice(e);
+      };
+      let m;
+      const zre = /\[([^\]\n]*)\]\((zotero:\/\/[^)\s]+)\)/g;
+      while (m = zre.exec(work)) {
+        const url = m[2];
+        const key = /items\/([A-Z0-9]{8})/.exec(url);
+        const pg = /[?&]page=([^&]+)/.exec(url);
+        const ann = /[?&]annotation=([A-Z0-9]+)/.exec(url);
+        const hint = parseApaPart(m[1].replace(/^\s*|\s*$/g, "")) || parseApaPart(m[1].replace(/\s+(?=(?:1[5-9]|20)\d{2})/, ", "));
+        push({
+          type: "zotero",
+          raw: m[0],
+          start: m.index,
+          end: m.index + m[0].length,
+          itemKey: key ? key[1] : null,
+          annotationKey: ann ? ann[1] : null,
+          url,
+          label: m[1],
+          surname: hint ? hint.surname : null,
+          year: hint ? hint.year : null,
+          locator: pg ? { raw: "page=" + pg[1], kind: "page", labels: [decodeURIComponent(pg[1]).toLowerCase()], pageKind: "index" } : hint ? hint.locator : null
+        });
+        mask(m.index, m.index + m[0].length);
+      }
+      const bre = /\[([^[\]\n]*@[^[\]\n]*)\](?!\()/g;
+      while (m = bre.exec(work)) {
+        let found = false;
+        for (const part of m[1].split(";")) {
+          const pm = new RegExp(`^[^@]*?(-?)@(${CITEKEY_SRC})\\s*(?:,\\s*(.+))?$`).exec(part.trim());
+          if (!pm) continue;
+          found = true;
+          push({
+            type: "pandoc",
+            raw: m[0],
+            start: m.index,
+            end: m.index + m[0].length,
+            citekey: cleanCitekey(pm[2]),
+            locator: pm[3] ? parseLocator(pm[3]) : null,
+            locatorRaw: pm[3] || null
+          });
+        }
+        if (found) mask(m.index, m.index + m[0].length);
+      }
+      const pre = /\(([^()]{3,300})\)/g;
+      while (m = pre.exec(work)) {
+        const inner = m[1];
+        const parts = inner.split(";");
+        let any = false;
+        for (const part of parts) {
+          const ap = parseApaPart(part);
+          if (!ap) continue;
+          any = true;
+          push({
+            type: "apa",
+            raw: part.trim(),
+            start: m.index,
+            end: m.index + m[0].length,
+            authors: ap.authors,
+            surname: ap.surname,
+            year: ap.year,
+            locator: ap.locator,
+            locatorRaw: ap.locatorRaw
+          });
+        }
+        if (!any) {
+          const lm2 = /^\s*((?:pp?\.|paras?\.)\s*[^()]+?)\s*$/i.exec(inner);
+          if (lm2) push({ type: "locator", raw: m[0], start: m.index, end: m.index + m[0].length, locator: parseLocator(lm2[1]), locatorRaw: lm2[1] });
+        }
+      }
+      const nre = new RegExp(`(^|[^\\p{L}])(${AUTHORS_SRC})\\s+\\((${YEAR_SRC})(?:\\s*,\\s*((?:pp?\\.|paras?\\.)\\s*[^()]+?))?\\)`, "gu");
+      while (m = nre.exec(work)) {
+        const off = m[1].length;
+        push({
+          type: "narrative",
+          raw: m[0].slice(off),
+          start: m.index + off,
+          end: m.index + m[0].length,
+          authors: m[2],
+          surname: firstAuthorSurname(m[2]),
+          year: m[3],
+          locator: m[4] ? parseLocator(m[4]) : null,
+          locatorRaw: m[4] || null
+        });
+        nre.lastIndex = m.index + m[0].length - 1;
+      }
+      const bn = new RegExp(`(^|[^\\w.@\\[;-])@(${CITEKEY_SRC})(?:\\s*\\[((?:pp?\\.|paras?\\.)[^\\]]*)\\])?`, "g");
+      while (m = bn.exec(work)) {
+        const off = m[1].length;
+        push({
+          type: "pandoc",
+          raw: m[0].slice(off),
+          start: m.index + off,
+          end: m.index + m[0].length,
+          citekey: cleanCitekey(m[2]),
+          locator: m[3] ? parseLocator(m[3]) : null,
+          locatorRaw: m[3] || null,
+          narrative: true
+        });
+      }
+      out.sort((a, b) => a.start - b.start || a.end - b.end);
+      return out;
+    }
+    var TRAILING_CITE_RE = /\s*(?:\([^()]*(?:1[5-9]\d{2}|20\d{2}|n\.d\.)[^()]*\)|\[[^[\]]*@[^[\]]*\]|\[[^\]]*\]\(zotero:[^)]*\))\s*[.,;:]?\s*$/;
+    function wordCount(s) {
+      return (String(s).match(/[\p{L}\p{N}]+/gu) || []).length;
+    }
+    function extractQuotes(text, opts) {
+      const original = String(text || "");
+      const minWords = opts && opts.minQuoteWords != null ? opts.minQuoteWords : 4;
+      const body = prepareBody(original, opts);
+      const lm = makeLineMap(original);
+      const quotes = [];
+      const blockRanges = [];
+      const lre = /^[ \t]*>.*(?:\n[ \t]*>.*)*/gm;
+      let m;
+      while (m = lre.exec(body)) {
+        const lines = m[0].split("\n").map((l) => l.replace(/^[ \t]*>[ \t]?/, ""));
+        const kept = lines.filter((l, i) => !(i === 0 && /^\[![\w-]+\][+-]?/.test(l.trim())));
+        let content = kept.join(" ").replace(/\s+/g, " ").trim();
+        content = content.replace(TRAILING_CITE_RE, "").trim();
+        blockRanges.push([m.index, m.index + m[0].length]);
+        if (wordCount(content) >= minWords) {
+          quotes.push({ kind: "block", text: content, start: m.index, end: m.index + m[0].length, line: lm.lineAt(m.index), endLine: lm.lineAt(m.index + m[0].length - 1) });
+        }
+      }
+      const inline = maskRanges(body, blockRanges);
+      for (const re of [/"([^"]+)"/g, /\u201C([^\u201C\u201D]+)\u201D/g]) {
+        while (m = re.exec(inline)) {
+          if (/\n[ \t]*\n/.test(m[1])) {
+            re.lastIndex = m.index + 1;
+            continue;
+          }
+          const t = m[1].replace(/\s+/g, " ").trim();
+          if (wordCount(t) < minWords) continue;
+          quotes.push({ kind: "inline", text: t, start: m.index, end: m.index + m[0].length, line: lm.lineAt(m.index), endLine: lm.lineAt(m.index + m[0].length - 1) });
+        }
+      }
+      quotes.sort((a, b) => a.start - b.start);
+      return quotes;
+    }
+    function pairQuotesWithCitations(text, quotes, citations) {
+      const original = String(text || "");
+      const body = prepareBody(original);
+      const paras = paragraphRanges(body);
+      const paired = [];
+      const uncited = [];
+      const withEffective = (cit, loc) => {
+        const copy = Object.assign({}, cit);
+        if (loc && loc.locator && (!copy.locator || !copy.locator.labels.length)) {
+          copy.locator = loc.locator;
+          copy.locatorRaw = loc.locatorRaw;
+        }
+        return copy;
+      };
+      for (const q of quotes) {
+        const para = paragraphOf(paras, q.start);
+        const limit = q.kind === "block" ? 120 : 60;
+        const after = citations.filter((c) => c.start >= q.end - (q.kind === "block" ? 200 : 0) && c.start >= q.start && c.start <= q.end + limit);
+        let chosen = null;
+        let locAfter = null;
+        for (const c of after) {
+          if (c.start < q.end && q.kind !== "block") continue;
+          const gap = original.slice(Math.min(q.end, c.start), c.start);
+          if (/["\u201C]/.test(gap) || /[.!?]\s+\p{Lu}/u.test(gap)) break;
+          if (q.kind !== "block" && c.start > para[1]) break;
+          if (c.type === "locator") {
+            locAfter = c;
+            break;
+          }
+          chosen = c;
+          break;
+        }
+        if (!chosen) {
+          const before = citations.filter((c) => c.type !== "locator" && c.end <= q.start && c.end >= q.start - 160 && c.start >= para[0]);
+          if (before.length) {
+            const c = before[before.length - 1];
+            const gap = original.slice(c.end, q.start);
+            if (!/["\u201C]/.test(gap) && !/[.!?]\s+\p{Lu}/u.test(gap)) chosen = c;
+          }
+          if (chosen && !locAfter) {
+            const la = citations.find((c) => c.type === "locator" && c.start >= q.end && c.start <= q.end + 40);
+            if (la) locAfter = la;
+          }
+        } else if (locAfter) {
+          chosen = null;
+        }
+        if (!chosen && locAfter) {
+          const before = citations.filter((c) => c.type !== "locator" && c.end <= q.start && c.start >= para[0]);
+          if (before.length) chosen = before[before.length - 1];
+        }
+        if (chosen) paired.push({ quote: q, citation: withEffective(chosen, locAfter) });
+        else uncited.push(q);
+      }
+      return { paired, uncited };
+    }
+    var DOI_RE = /10\.\d{4,9}\/[^\s"'<>\]]+/g;
+    function normalizeDoi(raw) {
+      let d = String(raw || "").trim().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "");
+      d = d.replace(/[.,;:)\]}>]+$/, "");
+      try {
+        d = decodeURIComponent(d);
+      } catch {
+      }
+      return d.toLowerCase();
+    }
+    function parseReferences(text) {
+      const original = String(text || "");
+      const masked = prepareBody(original, { skipReferences: false });
+      const sec = findReferencesSection(masked);
+      if (!sec) return { section: null, entries: [] };
+      const lm = makeLineMap(original);
+      const entries = [];
+      let cur = null;
+      let offset = sec.bodyStart;
+      const lines = original.slice(sec.bodyStart, sec.end).split("\n");
+      const flush = () => {
+        if (cur) entries.push(cur);
+        cur = null;
+      };
+      for (const line of lines) {
+        const lineStart = offset;
+        offset += line.length + 1;
+        if (!line.trim()) {
+          flush();
+          continue;
+        }
+        const isBullet = /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
+        const isHanging = /^(?:[ \t]{2,}|\t)/.test(line) && !isBullet;
+        if (isHanging && cur) {
+          cur.raw += " " + line.trim();
+          continue;
+        }
+        flush();
+        cur = { raw: line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim(), line: lm.lineAt(lineStart + (line.length - line.trimStart().length)) };
+      }
+      flush();
+      const parsed = entries.map((e) => parseReferenceEntry(e.raw, e.line));
+      return { section: sec, entries: parsed };
+    }
+    function parseReferenceEntry(raw, line) {
+      const plain = raw.replace(/\*+/g, "").replace(/(^|\s)_+|_+(?=\s|$|[.,;:])/g, "$1");
+      const doiM = plain.match(DOI_RE);
+      const citekeys = [];
+      const ckRe = new RegExp(`(^|[^\\w.])@(${CITEKEY_SRC})`, "g");
+      let m;
+      while (m = ckRe.exec(plain)) citekeys.push(cleanCitekey(m[2]).toLowerCase());
+      const zoteroKeys = [];
+      const zre = /zotero:\/\/[^\s)]*items\/([A-Z0-9]{8})/g;
+      while (m = zre.exec(plain)) zoteroKeys.push(m[1]);
+      const stripped = plain.replace(/\[?@[^\s\]]+\]?/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*\[\[|\]\]\s*$/g, "").trim();
+      let year = null;
+      const ym = /\(\s*((?:1[5-9]\d{2}|20\d{2})[a-z]?|n\.d\.)\s*\)/.exec(stripped) || new RegExp(`\\b((?:1[5-9]\\d{2}|20\\d{2})[a-z]?)\\b`).exec(stripped);
+      if (ym) year = ym[1];
+      const lead = ym ? stripped.slice(0, ym.index) : stripped;
+      let surname = "";
+      const lm = /^([^,.(]+?)\s*,/.exec(lead);
+      if (lm) surname = lm[1];
+      else surname = lead.replace(/[.\s]+$/, "").split(/\s*&\s*|\s+and\s+/)[0];
+      return {
+        raw,
+        line,
+        surname: surname.trim(),
+        surnameKey: surnameKey(surname),
+        year,
+        doi: doiM ? normalizeDoi(doiM[0]) : null,
+        citekeys,
+        zoteroKeys,
+        cited: false
+      };
+    }
+    function yearsCompatible(a, b) {
+      if (!a || !b) return false;
+      const na = String(a).toLowerCase();
+      const nb = String(b).toLowerCase();
+      if (na === nb) return true;
+      if (na === "n.d." || nb === "n.d.") return false;
+      const sa = /[a-z]$/.test(na);
+      const sb = /[a-z]$/.test(nb);
+      return !(sa && sb) && na.slice(0, 4) === nb.slice(0, 4);
+    }
+    function citationMatchesReference(cit, ref) {
+      if (cit.citekey) {
+        const ck = cit.citekey.toLowerCase();
+        if (ref.citekeys.includes(ck)) return "exact";
+        const y = ref.year && /\d{4}/.exec(ref.year);
+        if (ref.surnameKey && y && ck.startsWith(ref.surnameKey) && ck.includes(y[0])) return "heuristic";
+        return null;
+      }
+      if (cit.itemKey && ref.zoteroKeys.includes(cit.itemKey)) return "exact";
+      if (cit.surname && cit.year) {
+        const sk = surnameKey(cit.surname);
+        if (sk && ref.surnameKey && (sk === ref.surnameKey || ref.surnameKey.startsWith(sk)) && yearsCompatible(cit.year, ref.year)) return "exact";
+      }
+      return null;
+    }
+    function citationDisplay(c) {
+      if (c.citekey) return "@" + c.citekey;
+      if (c.itemKey && !c.surname) return "zotero:" + c.itemKey;
+      return `${c.authors || c.surname}, ${c.year}`;
+    }
+    function crossCheckReferences(citations, refs) {
+      const list = refs && refs.entries || [];
+      const real = citations.filter((c) => c.type !== "locator");
+      const groups = /* @__PURE__ */ new Map();
+      for (const c of real) {
+        const k = c.citekey ? "@" + c.citekey.toLowerCase() : c.itemKey && !c.surname ? "z:" + c.itemKey : `${surnameKey(c.surname)}|${c.year}`;
+        if (!groups.has(k)) groups.set(k, { key: k, display: citationDisplay(c), citation: c, occurrences: [] });
+        groups.get(k).occurrences.push({ line: c.line, raw: c.raw, type: c.type });
+      }
+      const missing = [];
+      const matched = [];
+      for (const g of groups.values()) {
+        let hit = null;
+        for (const r of list) {
+          const how = citationMatchesReference(g.citation, r);
+          if (how) {
+            r.cited = true;
+            if (!hit || how === "exact") hit = { ref: r, how };
+          }
+        }
+        if (hit) matched.push({ key: g.key, display: g.display, refLine: hit.ref.line, how: hit.how, occurrences: g.occurrences });
+        else missing.push({ key: g.key, display: g.display, occurrences: g.occurrences });
+      }
+      const orphans = list.filter((r) => !r.cited).map((r) => ({ line: r.line, raw: r.raw, surname: r.surname, year: r.year }));
+      return { hasReferencesSection: !!(refs && refs.section), missing, orphans, matched, uniqueCitations: groups.size };
+    }
+    function normalizePages(pages) {
+      return (pages || []).map((p, i) => ({
+        index: p.index != null ? p.index : i + 1,
+        label: p.label != null && p.label !== "" ? String(p.label) : null,
+        text: String(p.text || "")
+      }));
+    }
+    function pagesFromTextItems(itemsPerPage, pageLabels) {
+      return itemsPerPage.map((items, i) => ({
+        index: i + 1,
+        label: pageLabels && pageLabels[i] != null ? pageLabels[i] : String(i + 1),
+        text: (items || []).map((it) => (it.str || "") + (it.hasEOL ? "\n" : " ")).join("")
+      }));
+    }
+    function pagesFromPlainText(text) {
+      return String(text || "").split("\f").map((t, i) => ({ index: i + 1, label: String(i + 1), text: t }));
+    }
+    function pagesFromLiteratureNote(markdown) {
+      const src = String(markdown || "");
+      const re = /\[(?:pp?\.|pp?\s+)\s*([0-9]+(?:[-–][0-9]+)?|[ivxlcdm]+(?:[-–][ivxlcdm]+)?)(?:\s*\|\s*@[^\]]+)?\]|<!--\s*page:?\s*([A-Za-z0-9.-]+)\s*-->|^#{1,6}\s*Page\s+([A-Za-z0-9.-]+)[ \t]*$|^-{2,}\s*Page\s+([A-Za-z0-9.-]+)\s*-{2,}[ \t]*$/gim;
+      const marks = [];
+      let m;
+      while (m = re.exec(src)) marks.push({ label: m[1] || m[2] || m[3] || m[4], start: m.index, end: m.index + m[0].length });
+      const zfAnns = [];
+      const zfRe = /<span\b[^>]*data-annotation="([^"]+)"[^>]*>([\s\S]*?)<\/span>/gi;
+      let zm;
+      while (zm = zfRe.exec(src)) {
+        try {
+          const dec = JSON.parse(decodeURIComponent(zm[1]));
+          const label = dec.pageLabel != null && String(dec.pageLabel).trim() ? String(dec.pageLabel).trim() : dec.citationItem && dec.citationItem.locator ? String(dec.citationItem.locator).trim() : dec.position && typeof dec.position.pageIndex === "number" ? String(dec.position.pageIndex + 1) : null;
+          const plain = zm[2].replace(/<[^>]+>/g, "").replace(/&#x26;|&amp;/gi, "&").replace(/&#x3C;|&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/\\([\\`*_{}[\]()#+\-.!~|$=])/g, "$1").trim();
+          if (plain) zfAnns.push({ text: plain, pageLabel: label });
+        } catch {
+        }
+      }
+      if (zfAnns.length && !marks.length) {
+        return pagesFromAnnotations(zfAnns);
+      }
+      if (!marks.length) return [{ index: 1, label: null, text: src, partial: true }];
+      const pages = [];
+      if (marks[0].start > 0 && src.slice(0, marks[0].start).trim()) pages.push({ index: 1, label: null, text: src.slice(0, marks[0].start) });
+      marks.forEach((mk, i) => pages.push({ index: pages.length + 1, label: mk.label, text: src.slice(mk.end, i + 1 < marks.length ? marks[i + 1].start : src.length) }));
+      return pages;
+    }
+    function pagesFromAnnotations(annotations) {
+      const byLabel = /* @__PURE__ */ new Map();
+      for (const a of annotations || []) {
+        const label = a.pageLabel != null ? String(a.pageLabel) : null;
+        const t = a.text || a.annotationText || "";
+        if (!t) continue;
+        if (!byLabel.has(label)) byLabel.set(label, []);
+        byLabel.get(label).push(t);
+      }
+      return [...byLabel.entries()].map(([label, parts], i) => ({ index: i + 1, label, text: parts.join("\n"), partial: true }));
+    }
+    var ZOTERO_BASE = "http://localhost:23119";
+    function buildZoteroLocalUrl(path, params) {
+      const q = Object.entries(params || {}).filter(([, v]) => v != null).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+      return `${ZOTERO_BASE}/api/users/0/${String(path).replace(/^\/+/, "")}${q ? "?" + q : ""}`;
+    }
+    function buildZoteroSearchUrl(citation) {
+      const q = citation.surname || (citation.citekey || "");
+      return buildZoteroLocalUrl("items", { q, qmode: "titleCreatorYear", itemType: "-attachment", format: "json", limit: 25 });
+    }
+    function matchZoteroItem(items, citation) {
+      const list = (items || []).map((it) => it.data || it);
+      const ck = citation.citekey ? citation.citekey.toLowerCase() : null;
+      for (const d of list) {
+        if (ck && new RegExp(`citation key:\\s*${ck.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "im").test(d.extra || "")) return d;
+        if (citation.itemKey && d.key === citation.itemKey) return d;
+      }
+      if (citation.surname && citation.year) {
+        const sk = surnameKey(citation.surname);
+        for (const d of list) {
+          const first = (d.creators || [])[0];
+          const firstSurname = first && surnameKey(first.lastName || first.name || "");
+          const y = /\d{4}/.exec(d.date || "");
+          if (firstSurname === sk && y && yearsCompatible(citation.year, y[0])) return d;
+        }
+      }
+      return null;
+    }
+    function makeStaticResolver(map) {
+      return async (cit) => {
+        const keys = [];
+        if (cit.citekey) keys.push(cit.citekey, cit.citekey.toLowerCase());
+        if (cit.itemKey) keys.push(cit.itemKey);
+        if (cit.surname && cit.year) keys.push(`${surnameKey(cit.surname)}|${String(cit.year).slice(0, 4)}`, `${surnameKey(cit.surname)}|${cit.year}`);
+        for (const k of keys) if (map[k]) return map[k];
+        return null;
+      };
+    }
+    var STATUS = {
+      exact: { icon: "\u2705", label: "Exact Verbatim Match" },
+      variance: { icon: "\u{1F7E1}", label: "Minor Punctuation/Case Variance" },
+      "wrong-page": { icon: "\u{1F7E0}", label: "Wrong Page Number" },
+      unverified: { icon: "\u{1F534}", label: "Unverified Quote" },
+      "source-unavailable": { icon: "\u26AA", label: "Source Text Unavailable" }
+    };
+    function buildIndex(pages, loose) {
+      let key = "";
+      const pageOf = [];
+      const offOf = [];
+      const endOf = [];
+      const parts = [];
+      pages.forEach((p, pi) => {
+        for (const m of p.text.matchAll(UNIT_RE)) {
+          const k = unitKey(m[0], loose);
+          if (!k) continue;
+          parts.push(k);
+          for (let c = 0; c < k.length; c++) {
+            pageOf.push(pi);
+            offOf.push(m.index);
+            endOf.push(m.index + m[0].length);
+          }
+        }
+      });
+      key = parts.join("");
+      return { key, pageOf, offOf, endOf };
+    }
+    function prepareSource(pages) {
+      const norm = normalizePages(pages);
+      const paged = norm.some((p) => p.label !== null);
+      const prep = { pages: norm, paged, partial: !!(pages && pages.some && pages.some((p) => p.partial)) };
+      let strict = null;
+      let loose = null;
+      Object.defineProperty(prep, "strict", { get: () => strict || (strict = buildIndex(norm, false)) });
+      Object.defineProperty(prep, "loose", { get: () => loose || (loose = buildIndex(norm, true)) });
+      return prep;
+    }
+    function splitEllipsis(quote) {
+      return String(quote).split(/\s*(?:\[\s*(?:\.{3}|\u2026)\s*\]|\.{3}|\u2026)\s*/).map((s) => s.trim()).filter(Boolean);
+    }
+    function locateInIndex(idx, segKeys) {
+      const hits = [];
+      let from = 0;
+      for (let guard = 0; guard < 200; guard++) {
+        const p = idx.key.indexOf(segKeys[0], from);
+        if (p < 0) break;
+        let cursor = p + segKeys[0].length;
+        const spans = [[p, cursor]];
+        let ok = true;
+        for (let s = 1; s < segKeys.length; s++) {
+          const q = idx.key.indexOf(segKeys[s], cursor);
+          if (q < 0) {
+            ok = false;
+            break;
+          }
+          spans.push([q, q + segKeys[s].length]);
+          cursor = q + segKeys[s].length;
+        }
+        if (!ok) break;
+        hits.push(spans);
+        from = p + 1;
+      }
+      return hits;
+    }
+    function snippetFor(idx, pages, start, end, quoteSeg) {
+      const pa = idx.pageOf[start];
+      const pb = idx.pageOf[end - 1];
+      let s = idx.offOf[start];
+      let e = idx.endOf[end - 1];
+      const ptA = pages[pa].text;
+      if (/^[^\p{L}\p{N}\s]/u.test(quoteSeg.replace(/^["'\u2018-\u201F]+/, ""))) {
+        while (s > 0 && /[^\p{L}\p{N}\s]/u.test(ptA[s - 1])) s--;
+      }
+      const ptB = pages[pb].text;
+      if (/[^\p{L}\p{N}\s]$/u.test(quoteSeg.replace(/["'\u2018-\u201F]+$/, ""))) {
+        while (e < ptB.length && /[^\p{L}\p{N}\s]/u.test(ptB[e])) e++;
+      }
+      const raw = pa === pb ? ptA.slice(s, e) : ptA.slice(s) + " " + ptB.slice(0, e);
+      return raw.replace(/\s+/g, " ").trim();
+    }
+    function inlineDiff(quote, source) {
+      const a = String(quote).split(/\s+/).filter(Boolean);
+      const b = String(source).split(/\s+/).filter(Boolean);
+      const ka = a.map(normalizeKey);
+      const kb = b.map(normalizeKey);
+      const n = a.length;
+      const m = b.length;
+      const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+      for (let i2 = n - 1; i2 >= 0; i2--) for (let j2 = m - 1; j2 >= 0; j2--) dp[i2][j2] = ka[i2] === kb[j2] ? dp[i2 + 1][j2 + 1] + 1 : Math.max(dp[i2 + 1][j2], dp[i2][j2 + 1]);
+      const ops = [];
+      let i = 0;
+      let j = 0;
+      while (i < n && j < m) {
+        if (ka[i] === kb[j]) {
+          ops.push({ op: "eq", text: b[j] });
+          i++;
+          j++;
+        } else if (dp[i + 1][j] >= dp[i][j + 1]) ops.push({ op: "del", text: a[i++] });
+        else ops.push({ op: "ins", text: b[j++] });
+      }
+      while (i < n) ops.push({ op: "del", text: a[i++] });
+      while (j < m) ops.push({ op: "ins", text: b[j++] });
+      const parts = [];
+      for (let k = 0; k < ops.length; ) {
+        if (ops[k].op === "eq") {
+          parts.push(ops[k++].text);
+          continue;
+        }
+        const dels = [];
+        const inss = [];
+        while (k < ops.length && ops[k].op !== "eq") (ops[k].op === "del" ? dels : inss).push(ops[k++].text);
+        for (let t = 0; t < Math.max(dels.length, inss.length); t++) parts.push((t < dels.length ? `[-${dels[t]}-]` : "") + (t < inss.length ? `{+${inss[t]}+}` : ""));
+      }
+      const text = parts.join(" ");
+      return { text, ops, changed: ops.some((o) => o.op !== "eq") };
+    }
+    function hitInfo(prep, idx, spans, segs) {
+      const startPage = prep.pages[idx.pageOf[spans[0][0]]];
+      const endPage = prep.pages[idx.pageOf[spans[spans.length - 1][1] - 1]];
+      const pagesTouched = startPage === endPage ? [startPage] : [startPage, endPage];
+      const snippets = spans.map((sp, i) => snippetFor(idx, prep.pages, sp[0], sp[1], segs[i]));
+      return { pages: pagesTouched, snippets };
+    }
+    function verifyQuote(quoteText, source, opts) {
+      const prep = source && source.pages && source.strict !== void 0 ? source : prepareSource(source);
+      const locator = opts && opts.locator && opts.locator.kind === "page" ? opts.locator : null;
+      const segs = splitEllipsis(quoteText);
+      const base = { claimedPages: locator ? locator.labels.slice() : [], partialSource: prep.partial };
+      const strictKeys = segs.map(normalizeKey);
+      if (!segs.length || strictKeys.reduce((n, k) => n + k.length, 0) < MIN_KEY_LEN) {
+        return Object.assign(base, { status: "unverified", reason: "quote-too-short", page: null, actualPages: [] });
+      }
+      const looseKeys = segs.map(looseKey);
+      const strictHits = locateInIndex(prep.strict, strictKeys).map((sp) => hitInfo(prep, prep.strict, sp, segs));
+      const looseHits = looseKeys.every((k) => k) ? locateInIndex(prep.loose, looseKeys).map((sp) => hitInfo(prep, prep.loose, sp, segs)) : [];
+      const claimedOn = (hit) => {
+        if (!locator || !prep.paged) return true;
+        return hit.pages.some((p) => locator.pageKind === "index" ? locator.labels.includes(String(p.index)) : p.label !== null && locator.labels.includes(p.label.toLowerCase()));
+      };
+      const pageLabel = (p) => p.label !== null ? p.label : String(p.index);
+      const finish = (hit, quality, onClaimed) => {
+        const labels = [...new Set(hit.pages.map(pageLabel))];
+        let diff = null;
+        if (quality === "variance") {
+          const parts = segs.map((s, i) => inlineDiff(s, hit.snippets[i]).text);
+          diff = parts.join(" \u2026 ");
+        }
+        const allHits = quality === "exact" ? strictHits : looseHits;
+        const actualPages = [...new Set(allHits.flatMap((h) => h.pages.map(pageLabel)))];
+        return Object.assign(base, {
+          status: onClaimed ? quality : "wrong-page",
+          quality,
+          page: labels.join("\u2013"),
+          pageIndex: hit.pages[0].index,
+          pageVerified: !!(locator && prep.paged && onClaimed),
+          actualPages,
+          diff,
+          sourceSnippet: hit.snippets.join(" \u2026 ")
+        });
+      };
+      const order = [
+        [strictHits, "exact"],
+        [looseHits, "variance"]
+      ];
+      for (const [hits, q] of order) {
+        const on = hits.find(claimedOn);
+        if (on) return finish(on, q, true);
+      }
+      for (const [hits, q] of order) {
+        if (hits.length) return finish(hits[0], q, false);
+      }
+      return Object.assign(base, { status: "unverified", reason: prep.partial ? "not-in-partial-source" : "not-found", page: null, actualPages: [] });
+    }
+    function sourceCacheKey(c) {
+      return c.citekey ? "@" + c.citekey : c.itemKey ? "z:" + c.itemKey : `${surnameKey(c.surname)}|${c.year}`;
+    }
+    function analyzeDraft(text, opts) {
+      const citations = extractCitations(text, opts);
+      const quotes = extractQuotes(text, opts);
+      const { paired, uncited } = pairQuotesWithCitations(text, quotes, citations);
+      const refs = parseReferences(text);
+      const cross = crossCheckReferences(citations, refs);
+      return { citations, quotes, paired, uncitedQuotes: uncited, references: Object.assign({ section: refs.section, entries: refs.entries }, cross) };
+    }
+    function computeIntegrityScore(counts) {
+      const checks = counts.quotesChecked + counts.uniqueCitations + counts.referenceEntries;
+      if (!checks) return 100;
+      const pass = counts.exact + 0.5 * counts.variance + counts.matchedCitations + counts.citedReferences;
+      return Math.max(0, Math.min(100, Math.round(100 * pass / checks)));
+    }
+    async function auditDraft(text, opts) {
+      const o = opts || {};
+      const a = analyzeDraft(text, o);
+      const cache = /* @__PURE__ */ new Map();
+      const results = [];
+      for (const { quote, citation } of a.paired) {
+        const ck = sourceCacheKey(citation);
+        if (!cache.has(ck)) {
+          let res = null;
+          let error = null;
+          try {
+            res = o.resolvePages ? await o.resolvePages(citation) : null;
+          } catch (e) {
+            error = String(e && e.message || e);
+          }
+          const pages = res && !Array.isArray(res) ? res.pages : res;
+          const prep = pages && pages.length ? prepareSource(pages.map((p) => Object.assign({}, p, res && res.partial ? { partial: true } : {}))) : null;
+          cache.set(ck, { prep, error, kind: res && res.kind ? res.kind : null });
+        }
+        const src = cache.get(ck);
+        let verification;
+        if (!src.prep) verification = { status: "source-unavailable", reason: src.error ? "resolver-error: " + src.error : "no-source-found", page: null, actualPages: [], claimedPages: citation.locator ? citation.locator.labels : [] };
+        else verification = verifyQuote(quote.text, src.prep, { locator: citation.locator });
+        verification.sourceKind = src.kind;
+        verification.icon = STATUS[verification.status].icon;
+        verification.statusLabel = STATUS[verification.status].label;
+        results.push({ quote, citation, verification });
+      }
+      const count = (s) => results.filter((r) => r.verification.status === s).length;
+      const refs = a.references;
+      const counts = {
+        quotes: a.quotes.length,
+        exact: count("exact"),
+        variance: count("variance"),
+        wrongPage: count("wrong-page"),
+        unverified: count("unverified"),
+        sourceUnavailable: count("source-unavailable"),
+        uncitedQuotes: a.uncitedQuotes.length,
+        quotesChecked: results.length - count("source-unavailable"),
+        uniqueCitations: refs.uniqueCitations,
+        matchedCitations: refs.matched.length,
+        missingReferences: refs.missing.length,
+        orphanReferences: refs.orphans.length,
+        referenceEntries: refs.entries.length,
+        citedReferences: refs.entries.filter((r) => r.cited).length
+      };
+      return { citations: a.citations, results, uncitedQuotes: a.uncitedQuotes, references: refs, summary: Object.assign(counts, { score: computeIntegrityScore(counts) }) };
+    }
+    var PREPRINT_PREFIXES = {
+      "10.48550": "arXiv",
+      "10.1101": "bioRxiv/medRxiv",
+      "10.31219": "OSF Preprints",
+      "10.31234": "PsyArXiv",
+      "10.31235": "SocArXiv",
+      "10.31223": "EarthArXiv",
+      "10.31224": "EngrXiv",
+      "10.17605": "OSF",
+      "10.2139": "SSRN",
+      "10.21203": "Research Square",
+      "10.20944": "Preprints.org"
+    };
+    var SHIELD_FLAGS = {
+      retracted: { icon: "\u{1F6A8}", label: "Retracted", rank: 4 },
+      concern: { icon: "\u26A0\uFE0F", label: "Expression of Concern", rank: 3 },
+      erratum: { icon: "\u26A0\uFE0F", label: "Erratum / Correction", rank: 2 },
+      "preprint-superseded": { icon: "\u2B06\uFE0F", label: "Preprint Superseded", rank: 1 }
+    };
+    function preprintServerFor(doi) {
+      const prefix = String(doi || "").split("/")[0];
+      return PREPRINT_PREFIXES[prefix] || null;
+    }
+    function extractDois(text) {
+      const original = String(text || "");
+      const masked = prepareBody(original, { skipReferences: false });
+      const sec = findReferencesSection(masked);
+      const lm = makeLineMap(original);
+      const byDoi = /* @__PURE__ */ new Map();
+      const re = new RegExp(DOI_RE.source, "g");
+      let m;
+      while (m = re.exec(masked)) {
+        const doi = normalizeDoi(m[0]);
+        if (!/^10\.\d{4,9}\/\S+$/.test(doi)) continue;
+        const where = sec && m.index >= sec.start && m.index < sec.end ? "references" : "body";
+        if (!byDoi.has(doi)) byDoi.set(doi, { doi, lines: [], where });
+        const e = byDoi.get(doi);
+        e.lines.push(lm.lineAt(m.index));
+        if (where === "references") e.where = "references";
+      }
+      return [...byDoi.values()];
+    }
+    function encodeDoiPath(doi) {
+      return String(doi).split("/").map(encodeURIComponent).join("/");
+    }
+    function buildCrossrefUrl(doi, opts) {
+      const mailto = opts && opts.mailto ? `?mailto=${encodeURIComponent(opts.mailto)}` : "";
+      return `https://api.crossref.org/works/${encodeDoiPath(doi)}${mailto}`;
+    }
+    function buildOpenAlexUrl(doi, opts) {
+      const select = "id,doi,title,type,is_retracted,publication_year,primary_location,locations";
+      const mailto = opts && opts.mailto ? `&mailto=${encodeURIComponent(opts.mailto)}` : "";
+      return `https://api.openalex.org/works/https://doi.org/${encodeDoiPath(doi)}?select=${select}${mailto}`;
+    }
+    function updateKind(type) {
+      const t = String(type || "").toLowerCase().replace(/[\s-]+/g, "_");
+      if (/^(retraction|retracted|withdrawal|withdrawn|removal)$/.test(t)) return "retracted";
+      if (/expression_of_concern|^concern$/.test(t)) return "concern";
+      if (/^(correction|erratum|errata|corrigendum|clarification|addendum)$/.test(t)) return "erratum";
+      return null;
+    }
+    function crossrefDate(u) {
+      const dp = u && u.updated && u.updated["date-parts"] && u.updated["date-parts"][0];
+      return dp ? dp.filter((n) => n != null).map((n, i) => i ? String(n).padStart(2, "0") : String(n)).join("-") : null;
+    }
+    function makeFlag(kind, source, extra) {
+      const f = SHIELD_FLAGS[kind];
+      return Object.assign({ kind, icon: f.icon, label: f.label, source }, extra || {});
+    }
+    function classifyCrossref(msg) {
+      const out = { flags: [], title: null, isPreprint: false, publishedDoi: null };
+      if (!msg || typeof msg !== "object") return out;
+      out.title = Array.isArray(msg.title) ? msg.title[0] || null : msg.title || null;
+      for (const u of Array.isArray(msg["updated-by"]) ? msg["updated-by"] : []) {
+        const kind = updateKind(u.type) || updateKind(u.label);
+        if (kind) out.flags.push(makeFlag(kind, "crossref", { noticeDoi: u.DOI ? normalizeDoi(u.DOI) : null, date: crossrefDate(u), detail: u.label || u.type }));
+      }
+      for (const u of Array.isArray(msg["update-to"]) ? msg["update-to"] : []) {
+        const kind = updateKind(u.type) || updateKind(u.label);
+        if (kind) out.flags.push(makeFlag(kind, "crossref", { isNotice: true, targetDoi: u.DOI ? normalizeDoi(u.DOI) : null, date: crossrefDate(u), detail: "this record is itself a notice (" + (u.label || u.type) + ")" }));
+      }
+      const rel = msg.relation || {};
+      for (const r of rel["is-retracted-by"] || []) if (r.id) out.flags.push(makeFlag("retracted", "crossref", { noticeDoi: normalizeDoi(r.id), detail: "relation: is-retracted-by" }));
+      for (const r of rel["is-corrected-by"] || []) if (r.id) out.flags.push(makeFlag("erratum", "crossref", { noticeDoi: normalizeDoi(r.id), detail: "relation: is-corrected-by" }));
+      if (out.title && /^\s*(?:retracted|withdrawn)\b\s*[:\]-]/i.test(out.title)) out.flags.push(makeFlag("retracted", "crossref-title", { detail: "title begins with a retraction marker" }));
+      out.isPreprint = msg.type === "posted-content" && (!msg.subtype || msg.subtype === "preprint");
+      const upgrade = (rel["is-preprint-of"] || []).find((r) => r.id);
+      if (upgrade) {
+        out.publishedDoi = normalizeDoi(upgrade.id);
+        out.flags.push(makeFlag("preprint-superseded", "crossref", { publishedDoi: out.publishedDoi, detail: "relation: is-preprint-of" }));
+      }
+      return out;
+    }
+    function classifyOpenAlex(work) {
+      const out = { flags: [], title: null, isPreprint: false, publishedDoi: null };
+      if (!work || typeof work !== "object") return out;
+      out.title = work.title || null;
+      if (work.is_retracted === true) out.flags.push(makeFlag("retracted", "openalex", { detail: "is_retracted = true" }));
+      const prim = work.primary_location || {};
+      out.isPreprint = work.type === "preprint" || prim.version === "submittedVersion" && !!prim.source && prim.source.type === "repository";
+      if (out.isPreprint) {
+        const pub = (work.locations || []).find((l) => l && l.version === "publishedVersion" && l.source && l.source.type === "journal");
+        if (pub) {
+          const dm = DOI_RE.exec(pub.landing_page_url || pub.pdf_url || "");
+          DOI_RE.lastIndex = 0;
+          out.publishedDoi = dm ? normalizeDoi(dm[0]) : null;
+          out.flags.push(makeFlag("preprint-superseded", "openalex", { publishedDoi: out.publishedDoi, detail: "journal version: " + (pub.source.display_name || "journal") }));
+        }
+      }
+      return out;
+    }
+    async function fetchJson(requestFn2, url) {
+      let resp;
+      try {
+        resp = await requestFn2({ url, method: "GET", headers: { Accept: "application/json" } });
+      } catch (e) {
+        return { state: "error", error: String(e && e.message || e) };
+      }
+      const status = resp && resp.status;
+      if (status === 404) return { state: "not-found" };
+      if (!status || status < 200 || status >= 300) return { state: "error", error: "http-" + status };
+      try {
+        return { state: "ok", json: resp.json };
+      } catch {
+        return { state: "error", error: "bad-json" };
+      }
+    }
+    function dedupeFlags(flags) {
+      const seen = /* @__PURE__ */ new Set();
+      const out = [];
+      for (const f of flags) {
+        const k = [f.kind, f.noticeDoi || f.publishedDoi || "", f.source].join("|");
+        if (!seen.has(k)) {
+          seen.add(k);
+          out.push(f);
+        }
+      }
+      return out.sort((a, b) => SHIELD_FLAGS[b.kind].rank - SHIELD_FLAGS[a.kind].rank);
+    }
+    function assertUserTriggered(opts) {
+      if (!opts || opts.userTriggered !== true) throw new Error("Retraction shield is opt-in: pass userTriggered:true from an explicit user action.");
+      if (typeof opts.requestFn !== "function") throw new Error("requestFn is required (wrap Obsidian requestUrl).");
+    }
+    async function checkDoi(rawDoi, opts) {
+      assertUserTriggered(opts);
+      const doi = normalizeDoi(rawDoi);
+      const useCr = opts.useCrossref !== false;
+      const useOa = opts.useOpenAlex !== false;
+      const sources = { crossref: "disabled", openalex: "disabled" };
+      const flags = [];
+      let title = null;
+      let isPreprint = false;
+      if (useCr) {
+        const r = await fetchJson(opts.requestFn, buildCrossrefUrl(doi, opts));
+        sources.crossref = r.state === "error" ? "error: " + r.error : r.state;
+        if (r.state === "ok") {
+          const c = classifyCrossref(r.json && r.json.message);
+          flags.push(...c.flags);
+          title = title || c.title;
+          isPreprint = isPreprint || c.isPreprint;
+        }
+      }
+      if (useOa) {
+        const r = await fetchJson(opts.requestFn, buildOpenAlexUrl(doi, opts));
+        sources.openalex = r.state === "error" ? "error: " + r.error : r.state;
+        if (r.state === "ok") {
+          const c = classifyOpenAlex(r.json);
+          flags.push(...c.flags);
+          title = title || c.title;
+          isPreprint = isPreprint || c.isPreprint;
+        }
+      }
+      const server = preprintServerFor(doi);
+      const merged = dedupeFlags(flags);
+      const okAny = Object.values(sources).some((v) => v === "ok");
+      const errAny = Object.values(sources).some((v) => v.startsWith("error"));
+      let status;
+      if (merged.length) status = merged[0].kind;
+      else if (okAny) status = "clean";
+      else if (errAny) status = "error";
+      else status = "not-found";
+      const top = merged[0];
+      return {
+        doi,
+        title,
+        status,
+        icon: top ? top.icon : status === "clean" ? "\u2705" : "\u26AA",
+        label: top ? top.label : status === "clean" ? "No retraction, erratum, or preprint upgrade found" : status === "error" ? "Lookup failed" : "DOI not found in Crossref/OpenAlex",
+        flags: merged,
+        isPreprint: isPreprint || !!server,
+        preprintServer: server,
+        sources
+      };
+    }
+    async function auditRetractions(entries, opts) {
+      assertUserTriggered(opts);
+      const list = [];
+      const seen = /* @__PURE__ */ new Map();
+      for (const e of entries || []) {
+        const doi = normalizeDoi(typeof e === "string" ? e : e.doi);
+        if (!doi) continue;
+        if (seen.has(doi)) {
+          if (typeof e !== "string") seen.get(doi).lines.push(...e.lines || []);
+          continue;
+        }
+        const item = { doi, lines: typeof e === "string" ? [] : (e.lines || []).slice(), where: typeof e === "string" ? null : e.where };
+        seen.set(doi, item);
+        list.push(item);
+      }
+      const cache = opts.cache || /* @__PURE__ */ new Map();
+      const results = new Array(list.length);
+      let next = 0;
+      let done = 0;
+      const worker = async () => {
+        while (next < list.length) {
+          const i = next++;
+          if (opts.signal && opts.signal.aborted) {
+            results[i] = Object.assign({ doi: list[i].doi, status: "skipped", icon: "\u26AA", label: "Cancelled", flags: [], sources: {} }, { lines: list[i].lines, where: list[i].where });
+            continue;
+          }
+          let res = cache.get(list[i].doi);
+          if (!res) {
+            res = await checkDoi(list[i].doi, opts);
+            if (res.status !== "error") cache.set(list[i].doi, res);
+          }
+          results[i] = Object.assign({}, res, { lines: list[i].lines, where: list[i].where });
+          done++;
+          if (opts.onProgress) opts.onProgress({ done, total: list.length, doi: list[i].doi });
+        }
+      };
+      await Promise.all(Array.from({ length: Math.max(1, Math.min(opts.concurrency || 2, 6)) }, worker));
+      const n = (st) => results.filter((r) => r.status === st).length;
+      return {
+        checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        results,
+        summary: {
+          checked: results.length,
+          retracted: n("retracted"),
+          concern: n("concern"),
+          erratum: n("erratum"),
+          preprintSuperseded: n("preprint-superseded"),
+          clean: n("clean"),
+          notFound: n("not-found"),
+          errors: n("error")
+        }
+      };
+    }
+    var FILTERS = [
+      { id: "all", label: "All" },
+      { id: "unverified", label: "\u{1F534} Unverified" },
+      { id: "page", label: "\u{1F7E0} Page Mismatch" },
+      { id: "retractions", label: "\u{1F6A8} Retractions" },
+      { id: "missing", label: "\u{1F4CB} Missing Refs" }
+    ];
+    function fileMatchesCitation(name, cit) {
+      const nk = surnameKey(name);
+      if (!nk) return false;
+      if (cit.citekey && nk.includes(surnameKey(cit.citekey))) return true;
+      if (cit.surname && cit.year) {
+        const y = String(cit.year).slice(0, 4);
+        return /^\d{4}$/.test(y) && nk.includes(surnameKey(cit.surname)) && nk.includes(y);
+      }
+      return false;
+    }
+    var FINDING_CATEGORY = { exact: "verified", variance: "variance", "wrong-page": "page", unverified: "unverified", "source-unavailable": "unavailable" };
+    function collectFindings(audit, shield) {
+      const rows = [];
+      for (const r of audit && audit.results || []) {
+        const v = r.verification;
+        const claimed = v.claimedPages && v.claimedPages.length ? v.claimedPages.join(", ") : null;
+        let detail = "";
+        if (v.status === "wrong-page") detail = `Cited ${claimed ? "p. " + claimed : "page"}; found on p. ${v.actualPages.join(", ")}`;
+        else if (v.status === "variance") detail = v.diff || "";
+        else if (v.status === "exact") detail = v.page ? `Verified on p. ${v.page}` : "Verified";
+        else detail = String(v.reason || "").replace(/-/g, " ");
+        rows.push({
+          category: FINDING_CATEGORY[v.status],
+          status: v.status,
+          icon: v.icon,
+          title: v.statusLabel,
+          line: r.quote.line,
+          endLine: r.quote.endLine || r.quote.line,
+          filePath: r.filePath || null,
+          citation: citationDisplay(r.citation),
+          claimedPage: claimed,
+          foundPage: v.status === "unverified" || v.status === "source-unavailable" ? null : v.actualPages && v.actualPages.length && v.status === "wrong-page" ? v.actualPages.join(", ") : v.page,
+          text: r.quote.text,
+          detail
+        });
+      }
+      for (const q of audit && audit.uncitedQuotes || []) rows.push({ category: "uncited", status: "uncited", icon: "\u2753", title: "Quote Without Adjacent Citation", line: q.line, endLine: q.endLine || q.line, filePath: q.filePath || null, citation: "", claimedPage: null, foundPage: null, text: q.text, detail: "No citation found next to this quotation" });
+      const refs = audit && audit.references || { missing: [], orphans: [] };
+      for (const m of refs.missing) rows.push({ category: "missing", status: "missing-reference", icon: "\u{1F4CB}", title: "Cited but Missing from References", line: m.occurrences[0].line, endLine: m.occurrences[0].line, filePath: m.filePath || null, citation: m.display, claimedPage: null, foundPage: null, text: m.occurrences[0].raw, detail: `${m.occurrences.length} in-text occurrence(s)` });
+      for (const o of refs.orphans) rows.push({ category: "orphan", status: "orphan-reference", icon: "\u{1F4CB}", title: "Orphan Reference (Never Cited)", line: o.line, endLine: o.line, filePath: o.filePath || null, citation: `${o.surname}, ${o.year || "n.d."}`, claimedPage: null, foundPage: null, text: o.raw, detail: "Listed in References but not cited in the text" });
+      for (const d of shield && shield.results || []) {
+        if (!SHIELD_FLAGS[d.status]) continue;
+        const top = d.flags[0];
+        const extra = top.publishedDoi ? `Published as ${top.publishedDoi}` : top.noticeDoi ? `Notice ${top.noticeDoi}${top.date ? " (" + top.date + ")" : ""}` : top.detail || "";
+        rows.push({ category: "retraction", status: d.status, icon: d.icon, title: d.label, line: d.lines && d.lines[0] ? d.lines[0] : 0, endLine: d.lines && d.lines[0] ? d.lines[0] : 0, filePath: d.filePath || null, citation: d.doi, claimedPage: null, foundPage: null, text: d.title || d.doi, detail: extra });
+      }
+      rows.sort((a, b) => String(a.filePath || "").localeCompare(String(b.filePath || "")) || a.line - b.line);
+      rows.forEach((r, i) => r.id = i);
+      return rows;
+    }
+    function filterFindings(rows, filterId) {
+      switch (filterId) {
+        case "unverified":
+          return rows.filter((r) => r.category === "unverified");
+        case "page":
+          return rows.filter((r) => r.category === "page");
+        case "retractions":
+          return rows.filter((r) => r.category === "retraction");
+        case "missing":
+          return rows.filter((r) => r.category === "missing" || r.category === "orphan");
+        default:
+          return rows;
+      }
+    }
+    function filterCounts(rows) {
+      const o = {};
+      for (const f of FILTERS) o[f.id] = filterFindings(rows, f.id).length;
+      return o;
+    }
+    function csvCell(v) {
+      let s = v == null ? "" : String(v).replace(/\r?\n/g, " ");
+      if (/^[=+\-@\t]/.test(s)) s = "'" + s;
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function mdCell(v) {
+      return String(v == null ? "" : v).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+    }
+    function buildCertificateCsv(audit, shield) {
+      const head = ["category", "status", "line", "citation", "claimed_page", "found_page", "text", "detail"];
+      const rows = collectFindings(audit, shield).map((r) => [r.category, r.status, r.line || "", r.citation, r.claimedPage, r.foundPage, r.text, r.detail]);
+      return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+    }
+    function buildCertificateMarkdown(audit, shield, meta) {
+      const m = meta || {};
+      const s = audit.summary;
+      const rows = collectFindings(audit, shield);
+      const L = [];
+      L.push("# Academic Integrity & Provenance Audit Certificate", "");
+      L.push(`- **Document:** ${m.note || "(unnamed note)"}`);
+      L.push(`- **Audit date:** ${m.date || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`);
+      if (m.pluginVersion) L.push(`- **Tool:** Citation Provenance Auditor & Claim Guard ${m.pluginVersion}`);
+      L.push(`- **Integrity score:** ${s.score}/100`, "");
+      L.push("## Summary", "", "| Check | Result |", "|---|---|");
+      L.push(`| ${STATUS.exact.icon} Exact verbatim matches | ${s.exact} |`);
+      L.push(`| ${STATUS.variance.icon} Punctuation/case variances | ${s.variance} |`);
+      L.push(`| ${STATUS["wrong-page"].icon} Wrong page numbers | ${s.wrongPage} |`);
+      L.push(`| ${STATUS.unverified.icon} Unverified quotes | ${s.unverified} |`);
+      L.push(`| ${STATUS["source-unavailable"].icon} Source text unavailable | ${s.sourceUnavailable} |`);
+      L.push(`| \u2753 Quotes without adjacent citation | ${s.uncitedQuotes} |`);
+      L.push(`| \u{1F4CB} Cited but missing from References | ${s.missingReferences} |`);
+      L.push(`| \u{1F4CB} Orphan references | ${s.orphanReferences} |`);
+      if (shield) {
+        const t = shield.summary;
+        L.push(`| \u{1F6A8} Retracted sources | ${t.retracted} |`, `| \u26A0\uFE0F Expressions of concern / errata | ${t.concern + t.erratum} |`, `| \u2B06\uFE0F Preprints now published | ${t.preprintSuperseded} |`);
+      } else L.push("| \u{1F6A8} Retraction check | not run |");
+      L.push("");
+      const issues = rows.filter((r) => r.category !== "verified");
+      L.push("## Findings", "");
+      if (!issues.length) L.push("No issues found.", "");
+      else {
+        L.push("| Line | Finding | Citation | Detail |", "|---|---|---|---|");
+        for (const r of issues) L.push(`| ${r.line || ""} | ${r.icon} ${mdCell(r.title)} | ${mdCell(r.citation)} | ${mdCell(r.detail)} |`);
+        L.push("");
+      }
+      const ok = rows.filter((r) => r.category === "verified");
+      if (ok.length) {
+        L.push("## Verified quotations", "", "| Line | Citation | Page | Quotation |", "|---|---|---|---|");
+        for (const r of ok) L.push(`| ${r.line} | ${mdCell(r.citation)} | ${mdCell(r.foundPage)} | ${mdCell(r.text.length > 90 ? r.text.slice(0, 87) + "..." : r.text)} |`);
+        L.push("");
+      }
+      if (shield) L.push(`## Retraction check`, "", `Checked ${shield.summary.checked} DOI(s) on ${shield.checkedAt.slice(0, 10)} against Crossref and OpenAlex. Clean: ${shield.summary.clean}, not found: ${shield.summary.notFound}, lookup errors: ${shield.summary.errors}.`, "");
+      L.push("## Method and limits", "", "Quotations were compared with the source text layer after normalizing ligatures, soft hyphens, dashes, quotation marks and whitespace. A match depends on the text that was available: PDFs with poor OCR, highlight-only annotation sources, and unresolved sources are reported separately and are not proof of misquotation. This certificate is an automated aid and does not replace a reviewer's judgement.", "");
+      return L.join("\n");
+    }
+    async function auditFolderDrafts(drafts, opts) {
+      const list = Array.isArray(drafts) ? drafts : [];
+      const o = opts || {};
+      const sharedCache = /* @__PURE__ */ new Map();
+      const baseResolver = o.resolvePages;
+      const cachedResolver = baseResolver ? async (citation) => {
+        const ck = sourceCacheKey(citation);
+        if (!sharedCache.has(ck)) sharedCache.set(ck, await baseResolver(citation));
+        return sharedCache.get(ck);
+      } : null;
+      const perFile = [];
+      const allResults = [];
+      const allUncited = [];
+      const allMissing = [];
+      const allOrphans = [];
+      const allCitations = [];
+      const allMatched = [];
+      const doiByKey = /* @__PURE__ */ new Map();
+      let hasAnyRefs = false;
+      for (const d of list) {
+        const filePath = String(d.path || d.name || "(unnamed)");
+        const audit = await auditDraft(d.text || "", Object.assign({}, o, { resolvePages: cachedResolver }));
+        perFile.push({ path: filePath, summary: audit.summary });
+        for (const r of audit.results) allResults.push(Object.assign({}, r, { filePath }));
+        for (const q of audit.uncitedQuotes) allUncited.push(Object.assign({}, q, { filePath }));
+        if (audit.references.hasReferencesSection) hasAnyRefs = true;
+        for (const m of audit.references.missing) allMissing.push(Object.assign({}, m, { filePath }));
+        for (const orph of audit.references.orphans) allOrphans.push(Object.assign({}, orph, { filePath }));
+        for (const c of audit.citations) allCitations.push(Object.assign({}, c, { filePath }));
+        for (const mt of audit.references.matched) allMatched.push(Object.assign({}, mt, { filePath }));
+        for (const de of extractDois(d.text || "")) {
+          if (!doiByKey.has(de.doi)) doiByKey.set(de.doi, { doi: de.doi, lines: de.lines.slice(), where: de.where, filePath });
+        }
+      }
+      const count = (s) => allResults.filter((r) => r.verification.status === s).length;
+      const counts = {
+        quotes: allResults.length + allUncited.length,
+        pairedQuotes: allResults.length,
+        uncitedQuotes: allUncited.length,
+        exact: count("exact"),
+        variance: count("variance"),
+        wrongPage: count("wrong-page"),
+        unverified: count("unverified"),
+        sourceUnavailable: count("source-unavailable"),
+        citations: allCitations.length,
+        references: allMatched.length + allOrphans.length,
+        missingReferences: allMissing.length,
+        orphanReferences: allOrphans.length,
+        filesAudited: list.length
+      };
+      counts.score = computeIntegrityScore(counts);
+      return {
+        isFolder: true,
+        files: perFile,
+        citations: allCitations,
+        results: allResults,
+        uncitedQuotes: allUncited,
+        references: { hasReferencesSection: hasAnyRefs, missing: allMissing, orphans: allOrphans, matched: allMatched, uniqueCitations: allCitations.length },
+        doiEntries: [...doiByKey.values()],
+        summary: counts
+      };
+    }
+    module2.exports = {
+      // M1: normalization
+      normalizeKey,
+      looseKey,
+      surnameKey,
+      // M1: extraction
+      parseLocator,
+      extractCitations,
+      extractQuotes,
+      pairQuotesWithCitations,
+      findReferencesSection,
+      parseReferences,
+      normalizeDoi,
+      // M1: cross-check
+      citationMatchesReference,
+      crossCheckReferences,
+      // M1: source adapters
+      pagesFromTextItems,
+      pagesFromPlainText,
+      pagesFromLiteratureNote,
+      pagesFromAnnotations,
+      buildZoteroLocalUrl,
+      buildZoteroSearchUrl,
+      matchZoteroItem,
+      makeStaticResolver,
+      // M1: verification
+      STATUS,
+      prepareSource,
+      splitEllipsis,
+      inlineDiff,
+      verifyQuote,
+      analyzeDraft,
+      computeIntegrityScore,
+      auditDraft,
+      auditFolderDrafts,
+      // M2: retraction / erratum / preprint-upgrade shield
+      SHIELD_FLAGS,
+      preprintServerFor,
+      extractDois,
+      buildCrossrefUrl,
+      buildOpenAlexUrl,
+      classifyCrossref,
+      classifyOpenAlex,
+      checkDoi,
+      auditRetractions,
+      // M3: findings, filters, exporters
+      FILTERS,
+      fileMatchesCitation,
+      collectFindings,
+      filterFindings,
+      filterCounts,
+      buildCertificateCsv,
+      buildCertificateMarkdown
+    };
+  }
+});
+
+// src/main.js
+var obsidian = require("obsidian");
+var core = require_provenance_core();
+var { ItemView, Modal, Notice, Setting, PluginSettingTab, MarkdownView, TFile, TFolder, normalizePath, requestUrl, loadPdfJs, setIcon } = obsidian;
+var VIEW_TYPE = "citation-provenance-audit";
+var SVG_NS = "http://www.w3.org/2000/svg";
+var DEFAULT_SETTINGS = {
+  useVaultPdfs: true,
+  useLiteratureNotes: true,
+  literatureFolder: "_Literature_Notes",
+  useZoteroLocal: true,
+  useZotflow: true,
+  minQuoteWords: 4,
+  confirmBeforeNetwork: true,
+  useCrossref: true,
+  useOpenAlex: true,
+  mailto: "",
+  certificateFolder: "Provenance Audits"
+};
+async function requestFn({ url, method, headers }) {
+  const r = await requestUrl({ url, method: method || "GET", headers, throw: false });
+  return {
+    status: r.status,
+    get json() {
+      return r.json;
+    }
+  };
+}
+function scanZotflowLightweight() {
+  return new Promise((resolve) => {
+    let req;
+    try {
+      req = window.indexedDB.open("zotflow-dev");
+    } catch {
+      resolve(null);
+      return;
+    }
+    req.onupgradeneeded = () => req.transaction.abort();
+    req.onerror = () => resolve(null);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("items")) {
+        db.close();
+        resolve(null);
+        return;
+      }
+      const tops = [];
+      const attachmentsByParent = /* @__PURE__ */ new Map();
+      const annotationsByParent = /* @__PURE__ */ new Map();
+      const tx = db.transaction("items", "readonly");
+      const curReq = tx.objectStore("items").openCursor();
+      curReq.onsuccess = (ev) => {
+        const cursor = ev.target.result;
+        if (!cursor) {
+          db.close();
+          resolve({ tops, attachmentsByParent, annotationsByParent });
+          return;
+        }
+        const raw = cursor.value || {};
+        const d = raw.data || raw;
+        const itemType = raw.itemType || d.itemType || "";
+        const key = d.key || raw.key || "";
+        const parentItem = raw.parentItem || d.parentItem || "";
+        if (itemType === "annotation") {
+          const text = d.annotationText || d.text || "";
+          if (text && parentItem) {
+            if (!annotationsByParent.has(parentItem)) annotationsByParent.set(parentItem, []);
+            annotationsByParent.get(parentItem).push({ text, pageLabel: d.annotationPageLabel || d.pageLabel || null });
+          }
+        } else if (itemType === "attachment") {
+          if (key && parentItem) {
+            if (!attachmentsByParent.has(parentItem)) attachmentsByParent.set(parentItem, []);
+            attachmentsByParent.get(parentItem).push(key);
+          }
+        } else if (itemType && itemType !== "note" && key) {
+          tops.push({
+            key,
+            itemType,
+            title: d.title || "",
+            date: d.date || "",
+            extra: d.extra || "",
+            creators: d.creators || []
+          });
+        }
+        cursor.continue();
+      };
+      curReq.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    };
+  });
+}
+var SourceResolver = class {
+  constructor(plugin) {
+    this.plugin = plugin;
+    this.app = plugin.app;
+    this.settings = plugin.settings;
+    this.pdfCache = /* @__PURE__ */ new Map();
+    this.zotflowIndex = void 0;
+    this.zoteroDown = false;
+    this.notes = [];
+  }
+  async resolve(cit) {
+    const s = this.settings;
+    const steps = [
+      [s.useVaultPdfs, "pdf", () => this.fromVaultPdf(cit)],
+      [s.useZoteroLocal, "zotero-local", () => this.fromZoteroLocal(cit)],
+      [s.useLiteratureNotes, "literature-note", () => this.fromLiteratureNote(cit)],
+      [s.useZotflow, "zotflow-annotations", () => this.fromZotflow(cit)]
+    ];
+    for (const [enabled, kind, fn] of steps) {
+      if (!enabled) continue;
+      try {
+        const res = await fn();
+        if (res && res.pages && res.pages.length) return Object.assign({ kind }, res);
+      } catch (e) {
+        console.debug("[citation-provenance] source step failed:", kind, e);
+      }
+    }
+    return null;
+  }
+  async parsePdfBinary(arrayBuffer, cacheKey, title) {
+    if (cacheKey && this.pdfCache.has(cacheKey)) return this.pdfCache.get(cacheKey);
+    const pdfjs = await loadPdfJs();
+    const doc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+    const items = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      items.push((await page.getTextContent()).items);
+    }
+    let labels = null;
+    try {
+      labels = await doc.getPageLabels();
+    } catch {
+      labels = null;
+    }
+    const res = { pages: core.pagesFromTextItems(items, labels), title: title || cacheKey || "PDF" };
+    if (cacheKey) this.pdfCache.set(cacheKey, res);
+    return res;
+  }
+  async fromVaultPdf(cit) {
+    const files = this.app.vault.getFiles().filter((f) => f.extension.toLowerCase() === "pdf" && core.fileMatchesCitation(f.basename, cit));
+    if (!files.length) return null;
+    const file = files[0];
+    const key = file.path + ":" + file.stat.mtime;
+    if (this.pdfCache.has(key)) return this.pdfCache.get(key);
+    return await this.parsePdfBinary(await this.app.vault.readBinary(file), key, file.path);
+  }
+  async fromLiteratureNote(cit) {
+    const folder = normalizePath(this.settings.literatureFolder || "").replace(/^\/+|\/+$/g, "");
+    const files = this.app.vault.getMarkdownFiles().filter((f) => (!folder || f.path.startsWith(folder + "/")) && core.fileMatchesCitation(f.basename, cit));
+    if (!files.length) return null;
+    const pages = core.pagesFromLiteratureNote(await this.app.vault.cachedRead(files[0]));
+    const partial = pages.every((p) => Boolean(p.partial));
+    return { pages, partial, title: files[0].path };
+  }
+  async fromZoteroLocal(cit) {
+    if (this.zoteroDown) return null;
+    let pdfKey = null;
+    let title = "";
+    if (cit.itemKey) {
+      try {
+        const direct = await requestUrl({ url: core.buildZoteroLocalUrl(`items/${cit.itemKey}`, { format: "json" }), throw: false });
+        if (direct.status === 200 && direct.json) {
+          const d = direct.json.data || direct.json;
+          title = d.title || d.filename || cit.itemKey;
+          if (d.itemType === "attachment" && d.contentType === "application/pdf") {
+            pdfKey = d.key || cit.itemKey;
+          } else {
+            const kids = await requestUrl({ url: core.buildZoteroLocalUrl(`items/${cit.itemKey}/children`, { format: "json" }), throw: false });
+            if (kids.status === 200) {
+              const pdf = (kids.json || []).map((k) => k.data || k).find((c) => c.contentType === "application/pdf");
+              if (pdf) pdfKey = pdf.key;
+            }
+          }
+        }
+      } catch {
+        this.zoteroDown = true;
+        return null;
+      }
+    }
+    if (!pdfKey) {
+      let items;
+      try {
+        const r = await requestUrl({ url: core.buildZoteroSearchUrl(cit), throw: false });
+        if (r.status === 0) {
+          this.zoteroDown = true;
+          return null;
+        }
+        if (r.status !== 200) return null;
+        items = r.json;
+      } catch {
+        this.zoteroDown = true;
+        return null;
+      }
+      const item = core.matchZoteroItem(items, cit);
+      if (!item) return null;
+      title = item.title || item.key;
+      const kids = await requestUrl({ url: core.buildZoteroLocalUrl(`items/${item.key}/children`, { format: "json" }), throw: false });
+      if (kids.status !== 200) return null;
+      const pdf = (kids.json || []).map((k) => k.data || k).find((d) => d.contentType === "application/pdf");
+      if (!pdf) return null;
+      pdfKey = pdf.key;
+    }
+    const cacheKey = `zotero-pdf:${pdfKey}`;
+    if (this.pdfCache.has(cacheKey)) return this.pdfCache.get(cacheKey);
+    try {
+      const binRes = await requestUrl({ url: core.buildZoteroLocalUrl(`items/${pdfKey}/file`), throw: false });
+      if (binRes.status === 200 && binRes.arrayBuffer && binRes.arrayBuffer.byteLength > 256) {
+        return await this.parsePdfBinary(binRes.arrayBuffer, cacheKey, title || pdfKey);
+      }
+    } catch {
+    }
+    try {
+      const ft = await requestUrl({ url: core.buildZoteroLocalUrl(`items/${pdfKey}/fulltext`), throw: false });
+      if (ft.status !== 200 || !ft.json || !ft.json.content) return null;
+      const content = String(ft.json.content);
+      const pages = content.includes("\f") ? core.pagesFromPlainText(content) : [{ index: 1, label: null, text: content }];
+      const res = { pages, title: title || pdfKey };
+      this.pdfCache.set(cacheKey, res);
+      return res;
+    } catch {
+      return null;
+    }
+  }
+  async fromZotflow(cit) {
+    if (this.zotflowIndex === void 0) this.zotflowIndex = await scanZotflowLightweight();
+    const idx = this.zotflowIndex;
+    if (!idx) return null;
+    let topKey = cit.itemKey || null;
+    if (!topKey) {
+      const hit = core.matchZoteroItem(idx.tops, cit);
+      topKey = hit ? hit.key : null;
+    }
+    if (!topKey) return null;
+    const attKeys = new Set(idx.attachmentsByParent.get(topKey) || []);
+    if (cit.itemKey) attKeys.add(cit.itemKey);
+    const ann = [];
+    for (const ak of attKeys) {
+      for (const a of idx.annotationsByParent.get(ak) || []) ann.push(a);
+    }
+    const pages = core.pagesFromAnnotations(ann);
+    return pages.length ? { pages, partial: true, title: topKey } : null;
+  }
+};
+var ProvenancePlugin = class extends obsidian.Plugin {
+  async onload() {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.state = { path: null, audit: null, shield: null, filter: "all", busy: null };
+    this.registerView(VIEW_TYPE, (leaf) => new AuditView(leaf, this));
+    this.addRibbonIcon("shield-check", "Open provenance audit", () => this.activateView());
+    this.addCommand({ id: "audit-current-note", name: "Audit current note", callback: () => this.runAudit() });
+    this.addCommand({ id: "audit-current-folder", name: "Audit active note's folder", callback: () => this.runFolderAudit() });
+    this.addCommand({ id: "check-retractions", name: "Check retractions, errata and preprint upgrades (network)", callback: () => this.runShield() });
+    this.addCommand({ id: "open-sidebar", name: "Open audit sidebar", callback: () => this.activateView() });
+    this.addCommand({ id: "export-certificate-md", name: "Export audit certificate (markdown)", callback: () => this.exportCertificate("md") });
+    this.addCommand({ id: "export-certificate-csv", name: "Export audit certificate (CSV)", callback: () => this.exportCertificate("csv") });
+    if (typeof this.registerEvent === "function" && typeof this.app.workspace.on === "function") {
+      this.registerEvent(
+        this.app.workspace.on("file-menu", (menu, file) => {
+          if (file instanceof TFolder) {
+            menu.addItem((item) => {
+              item.setTitle("Audit folder for citation provenance").setIcon("shield-check").onClick(() => this.runFolderAudit(file.path));
+            });
+          } else if (file instanceof TFile && file.extension === "md") {
+            menu.addItem((item) => {
+              item.setTitle("Audit note for citation provenance").setIcon("shield-check").onClick(() => this.runAudit(file));
+            });
+          }
+        })
+      );
+    }
+    this.addSettingTab(new ProvenanceSettingTab(this.app, this));
+  }
+  async saveSettings() {
+    await this.saveData(this.settings);
+  }
+  async activateView() {
+    const { workspace } = this.app;
+    let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+    if (!leaf) {
+      leaf = workspace.getRightLeaf(false);
+      if (!leaf) return null;
+      await leaf.setViewState({ type: VIEW_TYPE, active: true });
+    }
+    await workspace.revealLeaf(leaf);
+    return leaf;
+  }
+  refreshViews() {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) if (leaf.view instanceof AuditView) leaf.view.render();
+  }
+  setBusy(msg) {
+    this.state.busy = msg;
+    this.refreshViews();
+  }
+  /** Resolve the note to audit: active markdown view first, otherwise the last audited file. */
+  async currentNote() {
+    const mv = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (mv && mv.file) return { file: mv.file, text: mv.editor.getValue() };
+    const f = this.state.path ? this.app.vault.getAbstractFileByPath(this.state.path) : null;
+    if (f instanceof TFile) return { file: f, text: await this.app.vault.read(f) };
+    new Notice("Open a markdown note to audit.");
+    return null;
+  }
+  async runAudit(targetFile) {
+    let note = null;
+    if (targetFile instanceof TFile) {
+      note = { file: targetFile, text: await this.app.vault.read(targetFile) };
+    } else {
+      note = await this.currentNote();
+    }
+    if (!note) return;
+    await this.activateView();
+    this.setBusy("Auditing quotes and references...");
+    try {
+      const resolver = new SourceResolver(this);
+      const audit = await core.auditDraft(note.text, { minQuoteWords: this.settings.minQuoteWords, resolvePages: (c) => resolver.resolve(c) });
+      const samePath = this.state.path === note.file.path;
+      this.state.path = note.file.path;
+      this.state.isFolder = false;
+      this.state.audit = audit;
+      this.state.doiEntries = core.extractDois(note.text);
+      if (!samePath) this.state.shield = null;
+      const s = audit.summary;
+      new Notice(`Provenance audit: score ${s.score}/100. ${s.unverified} unverified, ${s.wrongPage} wrong page, ${s.missingReferences} missing refs.`);
+    } catch (e) {
+      console.error("[citation-provenance] audit failed", e);
+      new Notice("Provenance audit failed. See the developer console.");
+    } finally {
+      this.setBusy(null);
+    }
+  }
+  async runFolderAudit(explicitFolderPath) {
+    let folderPath = explicitFolderPath;
+    if (folderPath == null) {
+      const mv = this.app.workspace.getActiveViewOfType(MarkdownView);
+      const activeFile = mv && mv.file;
+      if (!activeFile) {
+        new Notice("Open a note or right-click a folder in File Explorer to audit a folder.");
+        return;
+      }
+      folderPath = activeFile.parent ? activeFile.parent.path : "";
+    }
+    const normFolder = normalizePath(String(folderPath || "")).replace(/^\/+|\/+$/g, "");
+    const certFolder = normalizePath(this.settings.certificateFolder || "").replace(/^\/+|\/+$/g, "");
+    const mdFiles = this.app.vault.getMarkdownFiles().filter((f) => {
+      const inFolder = normFolder ? f.path.startsWith(normFolder + "/") : !f.path.includes("/");
+      if (!inFolder) return false;
+      if (certFolder && f.path.startsWith(certFolder + "/")) return false;
+      return true;
+    });
+    if (!mdFiles.length) {
+      new Notice(`No markdown notes found in "${normFolder || "/"}" to audit.`);
+      return;
+    }
+    await this.activateView();
+    this.setBusy(`Auditing folder (${mdFiles.length} notes)...`);
+    try {
+      const drafts = [];
+      for (const f of mdFiles) drafts.push({ path: f.path, text: await this.app.vault.cachedRead(f) });
+      const resolver = new SourceResolver(this);
+      const audit = await core.auditFolderDrafts(drafts, { minQuoteWords: this.settings.minQuoteWords, resolvePages: (c) => resolver.resolve(c) });
+      const label = normFolder || "(Vault Root)";
+      this.state.path = label;
+      this.state.isFolder = true;
+      this.state.audit = audit;
+      this.state.doiEntries = audit.doiEntries || [];
+      this.state.shield = null;
+      const s = audit.summary;
+      new Notice(`Folder audit (${mdFiles.length} notes): score ${s.score}/100. ${s.unverified} unverified, ${s.wrongPage} wrong page, ${s.missingReferences} missing refs.`);
+    } catch (e) {
+      console.error("[citation-provenance] folder audit failed", e);
+      new Notice("Folder provenance audit failed. See the developer console.");
+    } finally {
+      this.setBusy(null);
+    }
+  }
+  async runShield() {
+    if (!this.state.audit) await this.runAudit();
+    if (!this.state.audit) return;
+    const entries = this.state.doiEntries || [];
+    if (!entries.length) {
+      new Notice("No DOIs found in this note.");
+      return;
+    }
+    const hosts = [this.settings.useCrossref ? "api.crossref.org" : null, this.settings.useOpenAlex ? "api.openalex.org" : null].filter(Boolean);
+    if (!hosts.length) {
+      new Notice("Enable Crossref or OpenAlex in the plugin settings.");
+      return;
+    }
+    if (this.settings.confirmBeforeNetwork) {
+      const ok = await new Promise((resolve) => new ConfirmModal(this.app, entries.length, hosts, resolve).open());
+      if (!ok) return;
+    }
+    this.setBusy(`Checking ${entries.length} DOI(s)...`);
+    try {
+      this.state.shield = await core.auditRetractions(entries, {
+        userTriggered: true,
+        requestFn,
+        useCrossref: this.settings.useCrossref,
+        useOpenAlex: this.settings.useOpenAlex,
+        mailto: this.settings.mailto || void 0,
+        onProgress: (p) => {
+          this.state.busy = `Checking DOIs ${p.done}/${p.total}...`;
+          this.refreshViews();
+        }
+      });
+      const t = this.state.shield.summary;
+      new Notice(`Retraction check: ${t.retracted} retracted, ${t.concern + t.erratum} concern or erratum, ${t.preprintSuperseded} preprint upgrade(s).`);
+    } catch (e) {
+      console.error("[citation-provenance] shield failed", e);
+      new Notice("Retraction check failed. See the developer console.");
+    } finally {
+      this.setBusy(null);
+    }
+  }
+  async exportCertificate(kind) {
+    if (!this.state.audit) {
+      new Notice("Run an audit first.");
+      return;
+    }
+    const base = this.state.path.split("/").pop().replace(/\.md$/i, "");
+    const date = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const meta = { note: this.state.path, date, pluginVersion: this.manifest.version };
+    const body = kind === "csv" ? core.buildCertificateCsv(this.state.audit, this.state.shield) : core.buildCertificateMarkdown(this.state.audit, this.state.shield, meta);
+    const folder = normalizePath(this.settings.certificateFolder || "").replace(/^\/+|\/+$/g, "");
+    if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+    let path = normalizePath(`${folder ? folder + "/" : ""}Provenance Certificate - ${base} ${date}.${kind}`);
+    for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = normalizePath(`${folder ? folder + "/" : ""}Provenance Certificate - ${base} ${date} (${n}).${kind}`);
+    const file = await this.app.vault.create(path, body);
+    new Notice(`Saved ${file.path}`);
+    if (kind === "md") await this.app.workspace.getLeaf(true).openFile(file);
+  }
+  async jumpTo(row) {
+    const path = row.filePath || this.state.path;
+    const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
+    if (!(file instanceof TFile) || !row.line) return;
+    const { workspace } = this.app;
+    let leaf = workspace.getLeavesOfType("markdown").find((l) => l.view instanceof MarkdownView && l.view.file && l.view.file.path === path);
+    if (!leaf) {
+      leaf = workspace.getLeaf(false);
+      await leaf.openFile(file);
+    }
+    workspace.setActiveLeaf(leaf, { focus: true });
+    const view = leaf.view;
+    if (!(view instanceof MarkdownView)) return;
+    const ed = view.editor;
+    const last = Math.min(ed.lastLine(), Math.max(row.line, row.endLine || row.line) - 1);
+    const from = { line: Math.min(ed.lastLine(), row.line - 1), ch: 0 };
+    const to = { line: last, ch: ed.getLine(last).length };
+    ed.setSelection(from, to);
+    ed.scrollIntoView({ from, to }, true);
+  }
+};
+var AuditView = class extends ItemView {
+  constructor(leaf, plugin) {
+    super(leaf);
+    this.plugin = plugin;
+  }
+  getViewType() {
+    return VIEW_TYPE;
+  }
+  getDisplayText() {
+    return "Provenance audit";
+  }
+  getIcon() {
+    return "shield-check";
+  }
+  async onOpen() {
+    this.render();
+  }
+  render() {
+    const st = this.plugin.state;
+    const root = this.contentEl;
+    root.empty();
+    root.addClass("cpa-view");
+    const bar = root.createDiv({ cls: "cpa-actions" });
+    this.button(bar, "refresh-cw", "Audit note", () => this.plugin.runAudit());
+    this.button(bar, "shield-alert", "Check retractions", () => this.plugin.runShield());
+    this.button(bar, "file-text", "Certificate (.md)", () => this.plugin.exportCertificate("md"));
+    this.button(bar, "table", "Certificate (.csv)", () => this.plugin.exportCertificate("csv"));
+    if (st.busy) root.createDiv({ cls: "cpa-busy", text: st.busy });
+    if (!st.audit) {
+      root.createDiv({ cls: "cpa-empty", text: "Open a draft and select Audit note. Nothing is sent over the network until you run the retraction check." });
+      return;
+    }
+    const s = st.audit.summary;
+    const head = root.createDiv({ cls: "cpa-head" });
+    this.ring(head, s.score);
+    const meta = head.createDiv({ cls: "cpa-meta" });
+    meta.createDiv({ cls: "cpa-note", text: st.isFolder ? `\u{1F4C1} ${st.path} (${s.filesAudited || 0} notes)` : st.path.split("/").pop() });
+    meta.createDiv({ cls: "cpa-stats", text: `${s.exact} exact, ${s.variance} variance, ${s.wrongPage} wrong page, ${s.unverified} unverified` });
+    meta.createDiv({ cls: "cpa-stats", text: `${s.missingReferences} missing refs, ${s.orphanReferences} orphans, ${s.sourceUnavailable} sources unavailable` });
+    if (!st.audit.references.hasReferencesSection) meta.createDiv({ cls: "cpa-warn", text: "No References heading found." });
+    if (!st.shield) meta.createDiv({ cls: "cpa-stats", text: "Retraction check not run." });
+    const rows = core.collectFindings(st.audit, st.shield);
+    const counts = core.filterCounts(rows);
+    const pills = root.createDiv({ cls: "cpa-pills" });
+    for (const f of core.FILTERS) {
+      const p = pills.createEl("button", { cls: "cpa-pill" + (st.filter === f.id ? " is-active" : ""), text: `${f.label} (${counts[f.id]})` });
+      p.addEventListener("click", () => {
+        st.filter = f.id;
+        this.render();
+      });
+    }
+    const list = root.createDiv({ cls: "cpa-list" });
+    const shown = core.filterFindings(rows, st.filter);
+    if (!shown.length) list.createDiv({ cls: "cpa-empty", text: "Nothing to show for this filter." });
+    for (const r of shown) {
+      const card = list.createDiv({ cls: `cpa-card cpa-${r.category}` });
+      const top = card.createDiv({ cls: "cpa-card-top" });
+      top.createSpan({ cls: "cpa-icon", text: r.icon });
+      top.createSpan({ cls: "cpa-title", text: r.title });
+      if (r.line) top.createSpan({ cls: "cpa-line", text: r.filePath ? `${r.filePath.split("/").pop()}:L${r.line}` : `L${r.line}` });
+      if (r.citation) card.createDiv({ cls: "cpa-cite", text: r.citation });
+      if (r.text) card.createDiv({ cls: "cpa-text", text: r.text.length > 160 ? r.text.slice(0, 157) + "..." : r.text });
+      if (r.detail) card.createDiv({ cls: "cpa-detail", text: r.detail });
+      if (r.line) card.addEventListener("click", () => this.plugin.jumpTo(r));
+    }
+  }
+  button(parent, icon, label, fn) {
+    const b = parent.createEl("button", { cls: "cpa-btn", attr: { "aria-label": label } });
+    setIcon(b.createSpan({ cls: "cpa-btn-icon" }), icon);
+    b.createSpan({ text: label });
+    b.addEventListener("click", fn);
+  }
+  ring(parent, score) {
+    const wrap = parent.createDiv({ cls: "cpa-ring" });
+    const svg = activeDocument.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 44 44");
+    const mk = (cls, extra) => {
+      const c = activeDocument.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", "22");
+      c.setAttribute("cy", "22");
+      c.setAttribute("r", "18");
+      c.setAttribute("class", cls);
+      for (const [k, v] of Object.entries(extra || {})) c.setAttribute(k, v);
+      svg.appendChild(c);
+    };
+    const circ = 2 * Math.PI * 18;
+    mk("cpa-ring-bg");
+    mk("cpa-ring-fg " + (score >= 90 ? "is-good" : score >= 60 ? "is-mid" : "is-bad"), { "stroke-dasharray": `${circ * score / 100} ${circ}`, transform: "rotate(-90 22 22)" });
+    wrap.appendChild(svg);
+    wrap.createDiv({ cls: "cpa-ring-num", text: String(score) });
+  }
+};
+var ConfirmModal = class extends Modal {
+  constructor(app, count, hosts, resolve) {
+    super(app);
+    this.count = count;
+    this.hosts = hosts;
+    this.resolve = resolve;
+    this.answered = false;
+  }
+  onOpen() {
+    this.setTitle("Check retractions?");
+    this.contentEl.createEl("p", { text: `This sends ${this.count} DOI(s) from the audited note to ${this.hosts.join(" and ")}. Only DOIs are sent. No note text leaves your device.` });
+    new Setting(this.contentEl).addButton((b) => b.setButtonText("Check now").setCta().onClick(() => this.finish(true))).addButton((b) => b.setButtonText("Cancel").onClick(() => this.finish(false)));
+  }
+  finish(v) {
+    this.answered = true;
+    this.resolve(v);
+    this.close();
+  }
+  onClose() {
+    if (!this.answered) this.resolve(false);
+    this.contentEl.empty();
+  }
+};
+var ProvenanceSettingTab = class extends PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+    const s = this.plugin.settings;
+    const save = () => this.plugin.saveSettings();
+    const toggle = (name, desc, key) => new Setting(containerEl).setName(name).setDesc(desc).addToggle((t) => t.setValue(s[key]).onChange(async (v) => {
+      s[key] = v;
+      await save();
+    }));
+    const text = (name, desc, key, ph) => new Setting(containerEl).setName(name).setDesc(desc).addText((t) => t.setPlaceholder(ph || "").setValue(String(s[key])).onChange(async (v) => {
+      s[key] = v.trim();
+      await save();
+    }));
+    new Setting(containerEl).setName("Quote sources").setHeading();
+    toggle("Vault PDFs", "Read the text layer of PDFs in this vault whose file name contains the author, year or citekey.", "useVaultPdfs");
+    toggle("Literature notes", "Use notes with page markers such as [p. 12] or a Page 12 heading.", "useLiteratureNotes");
+    text("Literature notes folder", "Only notes in this folder are searched. Leave empty for the whole vault.", "literatureFolder", "_Literature_Notes");
+    toggle("Zotero local API", "Ask Zotero on this computer (localhost, port 23119) for the attached PDF binary (full page verification) or full text. Desktop only; fails quietly elsewhere.", "useZoteroLocal");
+    toggle("ZotFlow annotations", "Read highlight text from the ZotFlow local database. Highlights cover only part of a paper.", "useZotflow");
+    new Setting(containerEl).setName("Quote detection").setHeading();
+    new Setting(containerEl).setName("Minimum words in a quote").setDesc("Shorter quotations are treated as scare quotes and skipped.").addSlider((sl) => sl.setLimits(2, 12, 1).setValue(s.minQuoteWords).setDynamicTooltip().onChange(async (v) => {
+      s.minQuoteWords = v;
+      await save();
+    }));
+    new Setting(containerEl).setName("Retraction check (network, only when you run it)").setHeading();
+    toggle("Confirm before sending DOIs", "Show a confirmation listing what will be sent.", "confirmBeforeNetwork");
+    toggle("Crossref", "Look up retractions, errata and preprint-to-journal links.", "useCrossref");
+    toggle("OpenAlex", "Look up retraction flags and published versions of preprints.", "useOpenAlex");
+    text("Contact email for polite API pool (optional)", "Sent to Crossref and OpenAlex as a mailto parameter if filled in. Empty by default.", "mailto", "you@example.org");
+    new Setting(containerEl).setName("Export").setHeading();
+    text("Certificate folder", "Where exported certificates are saved.", "certificateFolder", "Provenance Audits");
+  }
+};
+module.exports = ProvenancePlugin;
+module.exports.default = ProvenancePlugin;

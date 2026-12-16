@@ -1,0 +1,17 @@
+{
+  "name": "obsidian-citation-provenance",
+  "version": "1.0.0",
+  "description": "Citation Provenance Auditor & Claim Guard: verbatim quote, page-locator, reference-list and retraction audit for Obsidian drafts.",
+  "main": "main.js",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "check": "node --check src/core/provenance-core.js",
+    "pii": "node scripts/pii-gate.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "author": "Asstrole",
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}
