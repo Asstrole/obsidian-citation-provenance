@@ -1,6 +1,6 @@
 {
   "name": "obsidian-citation-provenance",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Citation Provenance Auditor & Claim Guard: verbatim quote, page-locator, reference-list and retraction audit for Obsidian drafts.",
   "main": "main.js",
   "scripts": {

@@ -230,7 +230,8 @@ test("manifest, versions and package versions agree; hygiene constraints hold", 
   const man = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const ver = JSON.parse(fs.readFileSync(path.join(root, "versions.json"), "utf8"));
-  assert.equal(man.version, "1.0.0");
+  assert.match(man.version, /^\d+\.\d+\.\d+$/);
+  assert.match(man.name, /^[A-Za-z0-9 +()-]+$/);
   assert.equal(pkg.version, man.version);
   assert.equal(ver[man.version], man.minAppVersion);
   assert.equal(man.isDesktopOnly, false);
