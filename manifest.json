@@ -1,7 +1,7 @@
 {
   "id": "citation-provenance",
   "name": "Citation Provenance Auditor",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minAppVersion": "1.5.0",
   "description": "Audit drafts for verbatim quote accuracy, page locators, missing or orphan references, and retracted sources. Retraction checks (Crossref, OpenAlex) run only when you ask.",
   "author": "Asstrole",
