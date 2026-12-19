@@ -180,3 +180,29 @@
   margin-top: 4px;
   word-break: break-word;
 }
+.cpa-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.cpa-settings-brand {
+  margin-bottom: 14px;
+}
+.cpa-brand-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.cpa-logo-graphic {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+.cpa-logo-graphic svg {
+  width: 61px;
+  height: 37px;
+  display: block;
+}

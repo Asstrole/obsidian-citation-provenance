@@ -7,6 +7,68 @@ const { ItemView, Modal, Notice, Setting, PluginSettingTab, MarkdownView, TFile,
 const VIEW_TYPE = "citation-provenance-audit";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+function getCpaUiTheme() {
+  return typeof document !== "undefined" && document.body && document.body.classList.contains("theme-light")
+    ? "light"
+    : "dark";
+}
+
+function appendSafeLogoSvg(host, svgMarkup) {
+  if (!host || !svgMarkup || typeof DOMParser !== "function") return;
+  try {
+    const parsed = new DOMParser().parseFromString(svgMarkup, "image/svg+xml");
+    const svgRoot = parsed && parsed.documentElement;
+    if (svgRoot && svgRoot.nodeName.toLowerCase() === "svg") {
+      host.appendChild(host.ownerDocument.importNode(svgRoot, true));
+    }
+  } catch {
+    // Graceful fallback if SVG parsing fails.
+  }
+}
+
+/**
+ * Pure-vector 76x46 "logo" bento for Citation Provenance Auditor: an amber shield
+ * hub beaming into three verification cards (exact, variance, provenance locator).
+ */
+function renderProvenanceLogoBentoSVG(theme = "dark") {
+  const isLight = theme === "light";
+  const bg = isLight ? "#f8fafc" : "#0b101b";
+  const cell = isLight ? "#ffffff" : "#111827";
+  const stroke = isLight ? "#cbd5e1" : "#24324a";
+  const muted = isLight ? "#64748b" : "#94a3b8";
+  const acc = isLight ? "#d97706" : "#fbbf24";
+  const ok = isLight ? "#059669" : "#34d399";
+  const warn = isLight ? "#d97706" : "#f59e0b";
+  const sky = isLight ? "#0284c7" : "#38bdf8";
+  const gradId = `cpa-logo-hub-${theme}`;
+  const hubTop = isLight ? "#f59e0b" : "#fbbf24";
+  const hubBottom = isLight ? "#92400e" : "#b45309";
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 46" width="76" height="46" role="img" aria-label="Citation Provenance Auditor logo">`,
+    `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="1">`,
+    `<stop offset="0" stop-color="${hubTop}"/><stop offset="1" stop-color="${hubBottom}"/>`,
+    `</linearGradient></defs>`,
+    `<rect x="0.5" y="0.5" width="75" height="45" rx="10" fill="${bg}" stroke="${stroke}" stroke-width="1"/>`,
+    `<rect x="5" y="5" width="28" height="36" rx="7" fill="url(#${gradId})"/>`,
+    `<path d="M19 11.5 L27 14.8 V21.5 C27 26.8 23.6 30.8 19 32.8 C14.4 30.8 11 26.8 11 21.5 V14.8 Z" fill="#ffffff" opacity="0.24" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>`,
+    `<path d="M15.6 22.2 L18 24.7 L22.8 19.6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<path d="M33 15.5 C36.5 15.5 36.5 11.5 40 11.5 M33 23 L40 23 M33 30.5 C36.5 30.5 36.5 34.5 40 34.5" fill="none" stroke="${acc}" stroke-width="1.25" stroke-linecap="round" opacity="0.82"/>`,
+    `<circle cx="36.2" cy="23" r="1.4" fill="${acc}"/>`,
+    `<rect x="40" y="5" width="31" height="10.5" rx="3.5" fill="${cell}" stroke="${ok}" stroke-opacity="0.55"/>`,
+    `<rect x="43.5" y="9" width="17" height="2.6" rx="1.3" fill="${muted}" opacity="0.72"/>`,
+    `<circle cx="65.8" cy="10.25" r="2.2" fill="${ok}"/>`,
+    `<rect x="40" y="17.75" width="31" height="10.5" rx="3.5" fill="${cell}" stroke="${warn}" stroke-opacity="0.55"/>`,
+    `<rect x="43.5" y="21.75" width="14" height="2.6" rx="1.3" fill="${muted}" opacity="0.72"/>`,
+    `<circle cx="65.8" cy="23" r="2.2" fill="${warn}"/>`,
+    `<rect x="40" y="30.5" width="31" height="10.5" rx="3.5" fill="${cell}" stroke="${sky}" stroke-opacity="0.55"/>`,
+    `<rect x="43.5" y="34.5" width="11" height="2.6" rx="1.3" fill="${sky}" opacity="0.9"/>`,
+    `<rect x="56" y="34.5" width="5.5" height="2.6" rx="1.3" fill="${muted}" opacity="0.55"/>`,
+    `<circle cx="65.8" cy="35.75" r="2.2" fill="${ok}"/>`,
+    `</svg>`,
+  ].join("");
+}
+
 const DEFAULT_SETTINGS = {
   useVaultPdfs: true,
   useLiteratureNotes: true,
@@ -527,6 +589,11 @@ class AuditView extends ItemView {
     root.empty();
     root.addClass("cpa-view");
 
+    const brand = root.createDiv({ cls: "cpa-brand-row" });
+    const logoHost = brand.createDiv({ cls: "cpa-logo-graphic" });
+    appendSafeLogoSvg(logoHost, renderProvenanceLogoBentoSVG(getCpaUiTheme()));
+    brand.createEl("h2", { cls: "cpa-brand-title", text: "Citation Provenance Auditor" });
+
     const bar = root.createDiv({ cls: "cpa-actions" });
     this.button(bar, "refresh-cw", "Audit note", () => this.plugin.runAudit());
     this.button(bar, "shield-alert", "Check retractions", () => this.plugin.runShield());
@@ -638,6 +705,12 @@ class ProvenanceSettingTab extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
+
+    const brand = containerEl.createDiv({ cls: "cpa-brand-row cpa-settings-brand" });
+    const logoHost = brand.createDiv({ cls: "cpa-logo-graphic" });
+    appendSafeLogoSvg(logoHost, renderProvenanceLogoBentoSVG(getCpaUiTheme()));
+    brand.createEl("h2", { cls: "cpa-brand-title", text: "Citation Provenance Auditor" });
+
     const s = this.plugin.settings;
     const save = () => this.plugin.saveSettings();
     const toggle = (name, desc, key) =>
