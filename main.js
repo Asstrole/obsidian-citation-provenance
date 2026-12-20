@@ -2367,50 +2367,69 @@ var ProvenancePlugin = class extends obsidian.Plugin {
   }
   registerWithSuiteRegistry() {
     const reg = this.getSuiteRegistry();
-    if (!reg || typeof reg.registerPlugin !== "function") return;
-    try {
-      reg.registerPlugin({
+    if (!reg) return;
+    const registerFn = typeof reg.registerPlugin === "function" ? reg.registerPlugin : typeof reg.register === "function" ? reg.register : null;
+    if (!registerFn) return;
+    const ver = this.manifest && this.manifest.version || "1.2.1";
+    const descriptor = {
+      id: "citation-provenance",
+      name: "Citation Provenance Auditor",
+      layer: 4,
+      version: ver,
+      getHealth: () => ({
         id: "citation-provenance",
-        name: "Citation Provenance Auditor",
-        layer: 4,
-        version: this.manifest && this.manifest.version || "1.2.0",
-        getHealth: () => ({
-          id: "citation-provenance",
-          active: true,
-          version: this.manifest && this.manifest.version || "1.2.0",
-          lastScore: this.state && this.state.audit && this.state.audit.summary ? this.state.audit.summary.score : null,
-          lastPath: this.state && this.state.path || null,
-          cachedDois: this.shieldCache ? this.shieldCache.size : 0
-        }),
-        auditActiveDraft: (file) => this.auditActiveDraft(file),
-        auditFile: (file) => this.runAudit(file),
-        getLastAuditForFile: (path) => this.auditHistory ? this.auditHistory.get(path) || null : null,
-        getItemIntegrityStatus: (doiOrKey) => {
-          const k = String(doiOrKey || "").trim().toLowerCase();
-          if (!k || !this.shieldCache) return null;
-          const hit = this.shieldCache.get(k);
-          if (!hit || !hit.status) return null;
-          if (hit.status === "retracted") return "retracted";
-          if (hit.status === "concern" || hit.status === "erratum") return "concern";
-          if (hit.status === "preprint-superseded") return "preprint-upgraded";
-          return "pass";
-        },
-        getActions: () => [
-          {
-            label: "\u{1F6E1}\uFE0F Audit Active Draft",
-            tooltip: "Run Citation Provenance Auditor on active note",
-            run: () => this.auditActiveDraft()
+        active: true,
+        version: ver,
+        lastScore: this.state && this.state.audit && this.state.audit.summary ? this.state.audit.summary.score : null,
+        lastPath: this.state && this.state.path || null,
+        cachedDois: this.shieldCache ? this.shieldCache.size : 0
+      }),
+      auditActiveDraft: (file) => this.auditActiveDraft(file),
+      auditFile: (file) => this.runAudit(file),
+      getLastAuditForFile: (path) => this.auditHistory ? this.auditHistory.get(path) || null : null,
+      getItemIntegrityStatus: (doiOrKey) => {
+        const k = String(doiOrKey || "").trim().toLowerCase();
+        if (!k || !this.shieldCache) return null;
+        const hit = this.shieldCache.get(k);
+        if (!hit || !hit.status) return null;
+        if (hit.status === "retracted") return "retracted";
+        if (hit.status === "concern" || hit.status === "erratum") return "concern";
+        if (hit.status === "preprint-superseded") return "preprint-upgraded";
+        return "pass";
+      },
+      getActions: () => [
+        {
+          label: "\u{1F6E1}\uFE0F Audit Active Draft",
+          tooltip: "Run Citation Provenance Auditor on active note",
+          run: () => this.auditActiveDraft()
+        }
+      ]
+    };
+    try {
+      const entry = registerFn.call(reg, descriptor);
+      const stored = (typeof reg.getPlugin === "function" ? reg.getPlugin("citation-provenance") : null) || entry;
+      if (stored && typeof stored === "object" && stored !== descriptor) {
+        const keys = ["getHealth", "auditActiveDraft", "auditFile", "getLastAuditForFile", "getItemIntegrityStatus", "getActions"];
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          if (typeof stored[k] !== "function") {
+            try {
+              stored[k] = descriptor[k];
+            } catch {
+            }
           }
-        ]
-      });
+        }
+      }
     } catch {
     }
   }
   unregisterFromSuiteRegistry() {
     const reg = this.getSuiteRegistry();
-    if (!reg || typeof reg.unregisterPlugin !== "function") return;
+    if (!reg) return;
+    const unregisterFn = typeof reg.unregisterPlugin === "function" ? reg.unregisterPlugin : typeof reg.unregister === "function" ? reg.unregister : null;
+    if (!unregisterFn) return;
     try {
-      reg.unregisterPlugin("citation-provenance");
+      unregisterFn.call(reg, "citation-provenance");
     } catch {
     }
   }

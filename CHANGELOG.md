@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+### Fixed
+- **Suite Registry method resilience (`src/main.js`):** Supports both canonical (`registerPlugin` / `unregisterPlugin`) and legacy (`register` / `unregister`) registry APIs, and attaches live Layer 4 methods (`getHealth`, `auditActiveDraft`, `auditFile`, `getLastAuditForFile`, `getItemIntegrityStatus`, `getActions`) onto the stored entry if a host registry clones a fixed subset of fields.
+
 ## 1.2.0
 
 ### Added
