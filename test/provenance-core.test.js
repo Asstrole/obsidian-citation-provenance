@@ -468,7 +468,7 @@ test("M3: CSV certificate escapes cells and neutralizes spreadsheet formulas", (
   const audit = { results: [], uncitedQuotes: [{ text: '=HYPERLINK("x"), "quoted", comma', line: 3, endLine: 3 }], references: { missing: [], orphans: [] }, summary: {} };
   const csv = core.buildCertificateCsv(audit, null);
   const lines = csv.trim().split("\n");
-  assert.equal(lines[0], "category,status,line,citation,claimed_page,found_page,text,detail");
+  assert.equal(lines[0], "category,status,line,citation,claimed_page,found_page,text,detail,file,source");
   assert.match(lines[1], /^uncited,uncited,3,,,,"'=HYPERLINK\(""x""\), ""quoted"", comma",/);
 });
 
@@ -527,4 +527,148 @@ test("Regression: auditFolderDrafts aggregates multiple drafts with per-file att
   const rows = core.collectFindings(folder, null);
   assert.ok(rows.some((r) => r.filePath === "Ch1.md" && r.status === "exact"));
   assert.ok(rows.some((r) => r.filePath === "Ch2.md" && r.status === "wrong-page"));
+});
+
+// ── 1.1.0 regression tests ───────────────────────────────────────────────────
+
+test("1.1.0: folder score reflects failures and matches single-draft score", async () => {
+  const text = '"this quote is not found anywhere at all" (Smith, 2020, p. 5).\n\n## References\n\nJones, A. (2019). Sample title.\n';
+  const resolvePages = async () => [{ index: 1, label: "5", text: "nothing matching here" }];
+  const single = await core.auditDraft(text, { resolvePages });
+  const folder = await core.auditFolderDrafts([{ path: "a.md", text }], { resolvePages });
+  assert.equal(single.summary.score, 0);
+  assert.equal(folder.summary.score, 0);
+  assert.equal(folder.summary.unverified, 1);
+  assert.equal(folder.summary.missingReferences, 1);
+  const md = core.buildCertificateMarkdown(folder, null, { note: "Folder" });
+  assert.match(md, /## Per-file summary/);
+  assert.match(md, /Direct quotes without page number \| 0 \|/);
+  assert.match(md, /\| File \| Line \| Finding \| Citation \| Detail \|/);
+});
+
+test("1.1.0: inferPrintedPageLabels infers offset and rejects constant headers", () => {
+  const pages = [
+    { index: 1, text: "Journal Vol 12\nBody text line\n245" },
+    { index: 2, text: "Journal Vol 12\nMore body text\n246" },
+    { index: 3, text: "Journal Vol 12\nFinal body text\n247" },
+  ];
+  assert.deepEqual(core.inferPrintedPageLabels(pages), ["245", "246", "247"]);
+  const constantOnly = [
+    { index: 1, text: "Vol 12\nBody text one" },
+    { index: 2, text: "Vol 12\nBody text two" },
+    { index: 3, text: "Vol 12\nBody text three" },
+  ];
+  assert.equal(core.inferPrintedPageLabels(constantOnly), null);
+  const fromItems = core.pagesFromTextItems(
+    [
+      [{ str: "Journal", hasEOL: true }, { str: "245", hasEOL: true }],
+      [{ str: "Journal", hasEOL: true }, { str: "246", hasEOL: true }],
+    ],
+    null
+  );
+  assert.deepEqual(fromItems.map((p) => p.label), ["245", "246"]);
+  assert.ok(fromItems.every((p) => p.labelSource === "inferred"));
+});
+
+test("1.1.0: unlabeled PDF never produces wrong-page and unpaged page is null", () => {
+  const pg = core.pagesFromTextItems(
+    [[{ str: "Journal header" }], [{ str: "Models of provenance must remain auditable" }]],
+    null
+  );
+  const v = core.verifyQuote("Models of provenance must remain auditable", pg, { locator: core.parseLocator("p. 246") });
+  assert.equal(v.status, "exact");
+  assert.equal(v.page, null);
+  assert.equal(v.pdfPage, 2);
+  assert.equal(v.pageVerified, false);
+  assert.equal(v.pageCheck, "unchecked");
+  assert.equal(v.labelSource, "none");
+});
+
+test("1.1.0: straight-quote scanner ignores stray inch marks, HTML attributes, and non-quote callouts", () => {
+  const text = [
+    "> [!note] My own reminder to check this later today",
+    "",
+    'See <span class="highlight" data-x="a b c d e">x</span> and <a href="https://example.org/a b c d">y</a>.',
+    "",
+    'He said 12" ruler then "the quick brown fox jumps" (Lee, 2020, p. 4).',
+    "",
+    "> [!quote] Source",
+    "> A properly marked callout quote stays extracted here.",
+  ].join("\n");
+  const qs = core.extractQuotes(text);
+  assert.deepEqual(
+    qs.map((q) => q.text),
+    ["the quick brown fox jumps", "A properly marked callout quote stays extracted here."]
+  );
+});
+
+test("1.1.0: citation grammar handles group authors, multi-year, Chicago, as-cited, possessive, particles, and ignores @handle", () => {
+  assert.equal(core.extractCitations("Text (American Psychological Association, 2020, p. 5).")[0].surname, "American Psychological Association");
+  const my = core.extractCitations("Text (Smith, 2019, 2020, p. 9).");
+  assert.deepEqual(my.map((c) => [c.surname, c.year, c.locator && c.locator.labels]), [["Smith", "2019", null], ["Smith", "2020", ["9"]]]);
+  const ch = core.extractCitations("Text (Smith 2020, 45).");
+  assert.deepEqual(ch.map((c) => [c.surname, c.year, c.locator && c.locator.labels]), [["Smith", "2020", ["45"]]]);
+  const ac = core.extractCitations("Text (Smith, 2020, as cited in Jones, 2021).");
+  assert.equal(ac.length, 1);
+  assert.equal(ac[0].surname, "Jones");
+  assert.equal(ac[0].secondary, true);
+  assert.equal(ac[0].primaryText, "Smith, 2020");
+  assert.equal(core.extractCitations("Smith's (2020) view is clear.")[0].surname, "Smith");
+  const pt = core.extractCitations("As van Dijk (2020) wrote.");
+  assert.equal(pt[0].surname, "van Dijk");
+  assert.deepEqual(core.extractCitations("Follow @somehandle on social media."), []);
+  assert.equal(core.extractCitations("As @smith2020 notes, claims matter.")[0].citekey, "smith2020");
+
+  // Particle + group author cross-check against References (including bold **References**).
+  const draft = [
+    "As van Dijk (2020) and (American Psychological Association, 2020) note, provenance matters.",
+    "",
+    "**References**",
+    "van Dijk, T. (2020). Discourse studies.",
+    "American Psychological Association. (2020). Publication manual.",
+  ].join("\n");
+  const a = core.analyzeDraft(draft);
+  assert.equal(a.references.hasReferencesSection, true);
+  assert.equal(a.references.missing.length, 0);
+  assert.equal(a.references.orphans.length, 0);
+});
+
+test("1.1.0: [sic], editorial brackets, and ellipsis gap bound", () => {
+  const src = [{ index: 1, label: "1", text: "the data were clearly wrong in all cases" }];
+  assert.equal(core.verifyQuote("the data [sic] were clearly wrong in all cases", src).status, "exact");
+  assert.equal(core.verifyQuote("the data [emphasis added] were clearly wrong in all cases", src).status, "exact");
+  assert.equal(core.verifyQuote("[T]he data were clearly wrong in all cases", src).status, "exact");
+
+  const farSrc = [{ index: 1, label: "1", text: "opening phrase here " + "fillerword ".repeat(1000) + "closing phrase here" }];
+  assert.equal(core.verifyQuote("opening phrase here ... closing phrase here", farSrc).status, "unverified");
+});
+
+test("1.1.0: literature-note HTML/emphasis stripping, shield filePath preservation, and Zotero search/matching", async () => {
+  const lit = "[p. 8 | @sample2020] Consider the difference between an <b>original painting</b> and a <i>perceptually indistinguishable</i> **forgery**.";
+  const pages = core.pagesFromLiteratureNote(lit);
+  const v = core.verifyQuote("Consider the difference between an original painting and a perceptually indistinguishable forgery.", pages, { locator: core.parseLocator("p. 8") });
+  assert.equal(v.status, "exact");
+  assert.equal(v.page, "8");
+
+  const shield = await core.auditRetractions([{ doi: "10.9999/ret.1", lines: [4], where: "references", filePath: "Ch1.md" }], {
+    userTriggered: true,
+    useOpenAlex: false,
+    requestFn: async () => ({ status: 200, json: { message: { title: ["Sample"], "updated-by": [{ DOI: "10.9999/n", type: "retraction" }] } } }),
+  });
+  assert.equal(shield.results[0].filePath, "Ch1.md");
+  const rows = core.collectFindings(null, shield);
+  assert.equal(rows[0].filePath, "Ch1.md");
+
+  assert.match(core.buildZoteroSearchUrl({ citekey: "sample2020" }), /q=sample2020&qmode=everything/);
+  assert.match(core.buildZoteroSearchUrl({ surname: "Rivera", year: "2021a" }), /q=Rivera%202021&qmode=titleCreatorYear/);
+  const matched = core.matchZoteroItem([{ data: { key: "K9", citationKey: "Sample2020", title: "Native Key" } }], { citekey: "sample2020" });
+  assert.equal(matched && matched.key, "K9");
+});
+
+test("1.1.0: missing page locator on direct quotes is counted and annotated", async () => {
+  const text = '"Models of provenance must remain auditable at every stage" (Smith, 2019).\n\n## References\nSmith, A. (2019). Test.\n';
+  const audit = await core.auditDraft(text, { resolvePages: async () => [{ index: 1, label: "13", text: "Models of provenance must remain auditable at every stage." }] });
+  assert.equal(audit.summary.quotesMissingLocator, 1);
+  const rows = core.collectFindings(audit, null);
+  assert.match(rows[0].detail, /No page number cited/);
 });
