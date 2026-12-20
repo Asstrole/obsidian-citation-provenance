@@ -91,7 +91,7 @@ function buildEnv() {
     getMarkdownFiles: () => [...files.values()].filter((f) => f.extension === "md"),
     getAbstractFileByPath: (p) => files.get(p) || (log.folders && log.folders.has(p) ? { path: p } : null),
     readBinary: async () => new ArrayBuffer(0),
-    cachedRead: async () => "[p. 6] Intro text.\n[p. 7] Rivera notes the mechanism is described as a slow, first-order drift in measured attitudes over decades.\n",
+    cachedRead: async (f) => (f && f.path === riveraNote.path ? "[p. 6] Intro text.\n[p. 7] Rivera notes the mechanism is described as a slow, first-order drift in measured attitudes over decades.\n" : FLAWED),
     read: async () => FLAWED,
     createFolder: async (p) => { (log.folders = log.folders || new Set()).add(p); },
     create: async (p, body) => { log.created[p] = body; const f = new TFile(p, p.split(".").pop()); files.set(p, f); return f; },
@@ -155,7 +155,7 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     await plugin.onload();
     const { log } = env;
 
-    assert.deepEqual(Object.keys(log.commands).sort(), ["audit-current-folder", "audit-current-note", "check-retractions", "export-certificate-csv", "export-certificate-md", "open-sidebar"]);
+    assert.deepEqual(Object.keys(log.commands).sort(), ["audit-current-folder", "audit-current-note", "check-retractions", "clear-source-cache", "export-certificate-csv", "export-certificate-md", "open-sidebar"]);
     assert.ok(log.views["citation-provenance-audit"] && log.ribbon && log.tab);
     log.tab.display();
 
@@ -218,10 +218,24 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     assert.match(csv, /^category,status,line,/);
     assert.match(csv, /retraction,retracted,/);
 
-    // Folder audit command works end to end across Drafts/.
+    // Folder audit command works end to end across Drafts/ and produces a real score < 100.
     await log.commands["audit-current-folder"].callback();
     assert.equal(plugin.state.isFolder, true);
     assert.equal(plugin.state.audit.summary.filesAudited, 1);
+    assert.ok(plugin.state.audit.summary.score < 100, `expected folder score < 100, got ${plugin.state.audit.summary.score}`);
+
+    // Fallback: sidebar leaf is active so getActiveViewOfType returns null; getMostRecentLeaf supplies the markdown leaf.
+    plugin.state.path = null;
+    plugin.state.audit = null;
+    env.app.workspace.getActiveViewOfType = () => null;
+    env.app.workspace.getMostRecentLeaf = () => ({ view: env.mdView });
+    await log.commands["audit-current-note"].callback();
+    assert.ok(plugin.state.audit && plugin.state.audit.results.length === 5, "audit falls back to getMostRecentLeaf");
+
+    // clear-source-cache clears the persistent LRU cache.
+    assert.ok(plugin.sourceCache.size > 0);
+    await log.commands["clear-source-cache"].callback();
+    assert.equal(plugin.sourceCache.size, 0);
   });
 }
 
