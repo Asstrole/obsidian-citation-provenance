@@ -272,7 +272,9 @@ function extractCitations(text, opts) {
   const zre = /\[([^\]\n]*)\]\((zotero:\/\/[^)\s]+)\)/g;
   while ((m = zre.exec(work))) {
     const url = m[2];
-    const key = /items\/([A-Z0-9]{8})/.exec(url);
+    const grp = /\/groups\/(\d+)\/items\/([A-Z0-9]{8})/i.exec(url);
+    const key = grp ? [grp[0], grp[2]] : /items\/([A-Z0-9]{8})/i.exec(url);
+    const groupId = grp ? grp[1] : null;
     const pg = /[?&]page=([^&]+)/.exec(url);
     const ann = /[?&]annotation=([A-Z0-9]+)/.exec(url);
     const labelTrim = m[1].replace(/^\s*|\s*$/g, "");
@@ -282,7 +284,8 @@ function extractCitations(text, opts) {
       raw: m[0],
       start: m.index,
       end: m.index + m[0].length,
-      itemKey: key ? key[1] : null,
+      itemKey: key ? key[1].toUpperCase() : null,
+      groupId,
       annotationKey: ann ? ann[1] : null,
       url,
       label: m[1],
@@ -429,6 +432,12 @@ function extractQuotes(text, opts) {
       if (type !== "quote" && type !== "cite") continue;
     }
     const kept = lines.filter((l, i) => !(i === 0 && calloutM));
+    // Multi-source bulleted [!quote] / [!cite] callouts (e.g., Constellation Dialectical Pairs):
+    // leave unmasked so the inline quote scanner extracts and attributes each bullet separately.
+    if (calloutM) {
+      const quotedBulletCount = kept.filter((l) => /^\s*[-*]\s+/.test(l) && /["\u201C][^"\u201D\n]+["\u201D]/.test(l)).length;
+      if (quotedBulletCount >= 2) continue;
+    }
     let content = kept.join(" ").replace(/\s+/g, " ").trim();
     content = content.replace(TRAILING_CITE_RE, "").trim();
     blockRanges.push([m.index, m.index + m[0].length]);
@@ -810,7 +819,11 @@ function pagesFromLiteratureNote(markdown) {
   const re = /\[(?:pp?\.|pp?\s+)\s*([0-9]+(?:[-–][0-9]+)?|[ivxlcdm]+(?:[-–][ivxlcdm]+)?)(?:\s*\|\s*@[^\]]+)?\]|<!--\s*page:?\s*([A-Za-z0-9.-]+)\s*-->|^#{1,6}\s*Page\s+([A-Za-z0-9.-]+)[ \t]*$|^-{2,}\s*Page\s+([A-Za-z0-9.-]+)\s*-{2,}[ \t]*$/gim;
   const marks = [];
   let m;
-  while ((m = re.exec(src))) marks.push({ label: m[1] || m[2] || m[3] || m[4], start: m.index, end: m.index + m[0].length });
+  while ((m = re.exec(src))) {
+    // Skip inline markdown links like [p. 22](zotero://...) so branch 3 keeps the quote bound to p. 22.
+    if (m[1] && /^\(\s*zotero:\/\//i.test(src.slice(m.index + m[0].length))) continue;
+    marks.push({ label: m[1] || m[2] || m[3] || m[4], start: m.index, end: m.index + m[0].length });
+  }
 
   // 2. ZotFlow / Zotero native <span class="highlight|underline" data-annotation="..."> spans
   const zfAnns = [];
@@ -836,6 +849,24 @@ function pagesFromLiteratureNote(markdown) {
   if (zfAnns.length && !marks.length) {
     return pagesFromAnnotations(zfAnns);
   }
+
+  // 3. [!tnt-1..9] / bulleted quotes ending with markdown zotero:// page link:
+  //    e.g. > - "quote..." — [p. 12](zotero://...) or ([p. 12](zotero://...))
+  if (!marks.length) {
+    const linkAnns = [];
+    const lines = src.split(/\r?\n/);
+    const linkRe = /(?:[\u2014\u2013\-]\s*|\(\s*)?\[(?:pp?\.\s*)?([0-9]+(?:[-–][0-9]+)?|[ivxlcdm]+(?:[-–][ivxlcdm]+)?)\]\((zotero:\/\/[^)\s]+)\)\s*\)?\s*$/i;
+    for (const rawLine of lines) {
+      const stripped = rawLine.replace(/^\s*>\s?/, "").replace(/^\s*[-*]\s+/, "").trim();
+      const lm = linkRe.exec(stripped);
+      if (!lm) continue;
+      const bodyPart = stripped.slice(0, lm.index).replace(/\s*(?:[\u2014\u2013\-]|[(])\s*$/, "").trim();
+      const plain = cleanLitNoteText(bodyPart).replace(/^["\u201C]+|["\u201D]+$/g, "").trim();
+      if (plain.length >= 6) linkAnns.push({ text: plain, pageLabel: lm[1] });
+    }
+    if (linkAnns.length) return pagesFromAnnotations(linkAnns);
+  }
+
   if (!marks.length) return [{ index: 1, label: null, labelSource: "none", text: cleanLitNoteText(src), partial: true }];
 
   const pages = [];
@@ -859,23 +890,26 @@ function pagesFromAnnotations(annotations) {
 
 const ZOTERO_BASE = "http://localhost:23119";
 
-/** Zotero 7 local API URL builder (the plugin issues the request through requestUrl). */
-function buildZoteroLocalUrl(path, params) {
+/** Zotero 7/8 local API URL builder (supports personal users/0 and groups/<groupId>). */
+function buildZoteroLocalUrl(path, params, opts) {
   const q = Object.entries(params || {})
     .filter(([, v]) => v != null)
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
     .join("&");
-  return `${ZOTERO_BASE}/api/users/0/${String(path).replace(/^\/+/, "")}${q ? "?" + q : ""}`;
+  const groupId = opts && opts.groupId != null && String(opts.groupId).trim() ? String(opts.groupId).trim() : null;
+  const scope = groupId ? `groups/${encodeURIComponent(groupId)}` : "users/0";
+  return `${ZOTERO_BASE}/api/${scope}/${String(path).replace(/^\/+/, "")}${q ? "?" + q : ""}`;
 }
 
-function buildZoteroSearchUrl(citation) {
+function buildZoteroSearchUrl(citation, opts) {
+  const effOpts = opts || (citation && citation.groupId ? { groupId: citation.groupId } : undefined);
   if (citation && citation.citekey) {
-    return buildZoteroLocalUrl("items", { q: citation.citekey, qmode: "everything", itemType: "-attachment", format: "json", limit: 25 });
+    return buildZoteroLocalUrl("items", { q: citation.citekey, qmode: "everything", itemType: "-attachment", format: "json", limit: 25 }, effOpts);
   }
   const surname = (citation && citation.surname) || "";
   const year4 = citation && citation.year ? String(citation.year).slice(0, 4) : "";
   const q = [surname, /^\d{4}$/.test(year4) ? year4 : ""].filter(Boolean).join(" ").trim();
-  return buildZoteroLocalUrl("items", { q, qmode: "titleCreatorYear", itemType: "-attachment", format: "json", limit: 25 });
+  return buildZoteroLocalUrl("items", { q, qmode: "titleCreatorYear", itemType: "-attachment", format: "json", limit: 25 }, effOpts);
 }
 
 /** Pick the best matching Zotero item JSON (local API `data` objects) for a citation. */
@@ -1201,7 +1235,14 @@ async function auditDraft(text, opts) {
       }
       const pages = res && !Array.isArray(res) ? res.pages : res;
       const prep = pages && pages.length ? prepareSource(pages.map((p) => Object.assign({}, p, res && res.partial ? { partial: true } : {}))) : null;
-      cache.set(ck, { prep, error, kind: res && res.kind ? res.kind : null, sourceTitle: res && res.title ? res.title : null });
+      cache.set(ck, {
+        prep,
+        error,
+        kind: res && res.kind ? res.kind : null,
+        sourceTitle: res && res.title ? res.title : null,
+        sourcePath: res && res.sourcePath ? res.sourcePath : null,
+        zoteroUrl: res && res.zoteroUrl ? res.zoteroUrl : null,
+      });
     }
     const src = cache.get(ck);
     let verification;
@@ -1209,6 +1250,8 @@ async function auditDraft(text, opts) {
     else verification = verifyQuote(quote.text, src.prep, { locator: citation.locator });
     verification.sourceKind = src.kind;
     verification.sourceTitle = src.sourceTitle;
+    verification.sourcePath = src.sourcePath || null;
+    verification.zoteroUrl = src.zoteroUrl || (citation && citation.url) || null;
     verification.icon = STATUS[verification.status].icon;
     verification.statusLabel = STATUS[verification.status].label;
     results.push({ quote, citation, verification });
@@ -1586,6 +1629,9 @@ function collectFindings(audit, shield) {
       endLine: r.quote.endLine || r.quote.line,
       filePath: r.filePath || null,
       source: formatSourceLabel(v.sourceKind, v.sourceTitle),
+      sourcePath: v.sourcePath || null,
+      zoteroUrl: v.zoteroUrl || (r.citation && r.citation.url) || (r.citation && r.citation.itemKey ? `zotero://open-pdf/${r.citation.groupId ? "groups/" + r.citation.groupId : "library"}/items/${r.citation.itemKey}${v.pdfPage ? "?page=" + v.pdfPage : ""}` : null),
+      diff: v.diff || null,
       citation: citationDisplay(r.citation),
       claimedPage: claimed,
       foundPage: v.status === "unverified" || v.status === "source-unavailable" ? null : v.actualPages && v.actualPages.length && v.status === "wrong-page" ? v.actualPages.join(", ") : v.page,
@@ -1722,14 +1768,18 @@ async function auditFolderDrafts(drafts, opts) {
     : null;
 
   const perFile = [];
+  const perFileAudits = [];
   const allResults = [];
   const allUncited = [];
   const allMissing = [];
   const allOrphans = [];
   const allCitations = [];
   const allMatched = [];
+  const allRefEntries = [];
   const doiByKey = new Map();
   let hasAnyRefs = false;
+  let filesWithRefs = 0;
+  let filesWithoutRefs = 0;
   let totalUniqueCitations = 0;
   let totalReferenceEntries = 0;
   let totalCitedReferences = 0;
@@ -1740,6 +1790,7 @@ async function auditFolderDrafts(drafts, opts) {
     const filePath = String(d.path || d.name || "(unnamed)");
     const audit = await auditDraft(d.text || "", Object.assign({}, o, { resolvePages: cachedResolver }));
     perFile.push({ path: filePath, summary: audit.summary });
+    perFileAudits.push({ filePath, audit });
     totalUniqueCitations += audit.summary.uniqueCitations || 0;
     totalReferenceEntries += audit.summary.referenceEntries || 0;
     totalCitedReferences += audit.summary.citedReferences || 0;
@@ -1747,7 +1798,15 @@ async function auditFolderDrafts(drafts, opts) {
     totalQuotesMissingLocator += audit.summary.quotesMissingLocator || 0;
     for (const r of audit.results) allResults.push(Object.assign({}, r, { filePath }));
     for (const q of audit.uncitedQuotes) allUncited.push(Object.assign({}, q, { filePath }));
-    if (audit.references.hasReferencesSection) hasAnyRefs = true;
+    if (audit.references.hasReferencesSection) {
+      hasAnyRefs = true;
+      filesWithRefs++;
+    } else {
+      filesWithoutRefs++;
+    }
+    for (const entry of audit.references.entries || []) {
+      allRefEntries.push(Object.assign({}, entry, { filePath, cited: false }));
+    }
     for (const m of audit.references.missing) allMissing.push(Object.assign({}, m, { filePath }));
     for (const orph of audit.references.orphans) allOrphans.push(Object.assign({}, orph, { filePath }));
     for (const c of audit.citations) allCitations.push(Object.assign({}, c, { filePath }));
@@ -1755,6 +1814,32 @@ async function auditFolderDrafts(drafts, opts) {
     for (const de of extractDois(d.text || "")) {
       if (!doiByKey.has(de.doi)) doiByKey.set(de.doi, { doi: de.doi, lines: de.lines.slice(), where: de.where, filePath });
     }
+  }
+
+  // Pool references across the folder when chapters share a central References note (unless explicitly disabled).
+  const useSharedRefs = o.sharedReferences === true || (o.sharedReferences !== false && filesWithRefs > 0 && filesWithoutRefs > 0);
+  let finalMissing = allMissing;
+  let finalOrphans = allOrphans;
+  let finalMatched = allMatched;
+  let finalUniqueCitations = totalUniqueCitations;
+  let finalReferenceEntries = totalReferenceEntries;
+  let finalCitedReferences = totalCitedReferences;
+  let finalMatchedCitations = totalMatchedCitations;
+  if (useSharedRefs && allRefEntries.length > 0) {
+    const firstFileByCitKey = new Map();
+    for (const c of allCitations) {
+      if (c.type === "locator") continue;
+      const ck = c.citekey ? "@" + c.citekey.toLowerCase() : c.itemKey && !c.surname ? "z:" + c.itemKey : `${authorMatchKey(c.surname)}|${c.year}`;
+      if (!firstFileByCitKey.has(ck)) firstFileByCitKey.set(ck, c.filePath || null);
+    }
+    const pooled = crossCheckReferences(allCitations, { section: { pooled: true }, entries: allRefEntries });
+    finalMissing = pooled.missing.map((m) => Object.assign({}, m, { filePath: firstFileByCitKey.get(m.key) || null }));
+    finalMatched = pooled.matched.map((mt) => Object.assign({}, mt, { filePath: firstFileByCitKey.get(mt.key) || null }));
+    finalOrphans = allRefEntries.filter((r) => !r.cited).map((r) => ({ line: r.line, raw: r.raw, surname: r.surname, year: r.year, filePath: r.filePath || null }));
+    finalUniqueCitations = pooled.uniqueCitations;
+    finalReferenceEntries = allRefEntries.length;
+    finalCitedReferences = allRefEntries.filter((r) => r.cited).length;
+    finalMatchedCitations = pooled.matched.length;
   }
 
   const count = (s) => allResults.filter((r) => r.verification.status === s).length;
@@ -1771,13 +1856,13 @@ async function auditFolderDrafts(drafts, opts) {
     unverified: count("unverified"),
     sourceUnavailable,
     citations: allCitations.length,
-    uniqueCitations: totalUniqueCitations,
-    matchedCitations: totalMatchedCitations,
-    references: allMatched.length + allOrphans.length,
-    referenceEntries: totalReferenceEntries,
-    citedReferences: totalCitedReferences,
-    missingReferences: allMissing.length,
-    orphanReferences: allOrphans.length,
+    uniqueCitations: finalUniqueCitations,
+    matchedCitations: finalMatchedCitations,
+    references: finalMatched.length + finalOrphans.length,
+    referenceEntries: finalReferenceEntries,
+    citedReferences: finalCitedReferences,
+    missingReferences: finalMissing.length,
+    orphanReferences: finalOrphans.length,
     filesAudited: list.length,
   };
   counts.score = computeIntegrityScore(counts);
@@ -1788,13 +1873,34 @@ async function auditFolderDrafts(drafts, opts) {
     citations: allCitations,
     results: allResults,
     uncitedQuotes: allUncited,
-    references: { hasReferencesSection: hasAnyRefs, missing: allMissing, orphans: allOrphans, matched: allMatched, uniqueCitations: totalUniqueCitations },
+    references: {
+      hasReferencesSection: hasAnyRefs,
+      sharedMode: useSharedRefs && allRefEntries.length > 0,
+      missing: finalMissing,
+      orphans: finalOrphans,
+      matched: finalMatched,
+      uniqueCitations: finalUniqueCitations,
+    },
     doiEntries: [...doiByKey.values()],
     summary: counts,
   };
 }
 
-module.exports = {
+/** Canonical Layer 4 -> Layer 2/3 frontmatter summary contract. Highest severity wins. */
+function buildAuditFrontmatterSummary(audit, shield, dateStr) {
+  const s = (audit && audit.summary) || {};
+  const sh = (shield && shield.summary) || {};
+  let tct_audit = "pass";
+  if ((sh.retracted || 0) > 0) tct_audit = "retracted";
+  else if ((sh.concern || 0) + (sh.erratum || 0) > 0) tct_audit = "concern";
+  else if ((sh.preprintSuperseded || 0) > 0) tct_audit = "preprint-upgraded";
+  else if ((s.unverified || 0) > 0 || (s.wrongPage || 0) > 0 || (s.missingReferences || 0) > 0) tct_audit = "warn";
+  const score = typeof s.score === "number" ? Math.max(0, Math.min(100, Math.round(s.score))) : 100;
+  const date = dateStr || new Date().toISOString().slice(0, 10);
+  return { tct_audit, tct_audit_score: score, tct_audit_date: date };
+}
+
+const PROVENANCE_CORE_API = {
   // M1: normalization
   normalizeKey,
   looseKey,
@@ -1851,4 +1957,11 @@ module.exports = {
   filterCounts,
   buildCertificateCsv,
   buildCertificateMarkdown,
+  buildAuditFrontmatterSummary,
 };
+
+if (typeof module === "object" && module && module.exports) {
+  module.exports = PROVENANCE_CORE_API;
+} else if (typeof globalThis !== "undefined") {
+  globalThis.CitationProvenanceCore = PROVENANCE_CORE_API;
+}

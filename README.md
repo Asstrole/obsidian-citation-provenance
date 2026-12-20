@@ -63,13 +63,14 @@ Parsed sources are kept in a 24-entry LRU cache during your session; run **Clear
 5. Export an **Academic Integrity & Provenance Audit Certificate** as `.md` or `.csv` (saved to `Provenance Audits/` by default). CSV columns are `category,status,line,citation,claimed_page,found_page,text,detail,file,source`; Markdown adds a `File` column and per-file score table for folder audits.
 
 ### Commands
-- **Audit current note**
-- **Audit active note's folder**
-- **Check retractions, errata and preprint upgrades (network)**
+- **Audit current note** (and **Audit active draft (alias)** for suite launchers)
+- **Audit active note's folder** (auto-pools shared `References.md` when chapters lack per-file reference lists)
+- **Check retractions, errata and preprint upgrades (network)** (session-cached until cleared)
+- **Save audit status to note frontmatter (tct_audit)** (opt-in `tct_audit`, `tct_audit_score`, `tct_audit_date`)
 - **Open audit sidebar**
 - **Export audit certificate (markdown)**
 - **Export audit certificate (CSV)**
-- **Clear cached source text**
+- **Clear cached source text and retraction cache**
 
 A synthetic example is in [docs/demo-draft.md](docs/demo-draft.md).
 

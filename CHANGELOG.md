@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+- **Researcher Suite Registry integration (`src/main.js`):** Registers `"citation-provenance"` (`layer: 4`) on `window.__researcherSuiteRegistry`, exposing `auditActiveDraft`, `auditFile`, `getLastAuditForFile`, `getItemIntegrityStatus`, `getHealth`, and `getActions`, plus the `audit-active-draft` command alias.
+- **Opt-in `tct_audit` frontmatter write-back (`src/core/provenance-core.js`, `src/main.js`):** Added `buildAuditFrontmatterSummary()` (`pass | warn | preprint-upgraded | concern | retracted`), the `writeAuditFrontmatter` setting (default off), the **Save audit status to note frontmatter (tct_audit)** command, and the sidebar **Save tct_audit** button.
+- **Shared folder bibliography mode (`src/core/provenance-core.js`):** `auditFolderDrafts()` now pools reference entries across a folder when some notes cite without their own `## References` section (e.g., multi-chapter manuscripts sharing `References.md`).
+- **Zotero Group Libraries & expanded metadata (`src/core/provenance-core.js`, `src/main.js`):** Extracts `groups/<id>` from `zotero://` URIs, routes Local API lookups through `/api/groups/<id>/` with `Zotero-Allowed-Request: 1`, auto-discovers `zotflow-dev` / `zotflow` IndexedDBs, and recognizes `citekey`, `citation_key`, `zotero_key`, `zoteroKey`, `authors`, and `author` frontmatter fields.
+- **Styled variance diffs & source jump buttons (`src/main.js`, `styles.css`):** Renders `[-yours-]{+source+}` inline diffs with dedicated diff pills and adds **Open source** / **Open Zotero** buttons on finding cards.
+- **Session retraction cache & Obsidian 1.13+ Settings search (`src/main.js`):** Persists `shieldCache` across runs (cleared by **Clear cached source text and retraction cache**) and adds `getSettingDefinitions()`.
+- **Global Zotero-compatible core export (`src/core/provenance-core.js`):** Exposes `globalThis.CitationProvenanceCore` when loaded outside CommonJS for upcoming 2-way `cmp -s` Zotero Layer 4 parity.
+
+### Fixed
+- **Multi-source bulleted `[!quote]` callouts (`src/core/provenance-core.js`):** Leaves Constellation Dialectical Pair callouts (2+ quoted bullet lines) unmasked so each bullet's quote is extracted and attributed individually.
+- **`[!tnt-1..9]` markdown `zotero://` page locators (`src/core/provenance-core.js`):** Recognizes bulleted quotes ending in `[p. X](zotero://...)` inside literature notes when no explicit section markers are present.
+- **Vault PDF disambiguation (`src/main.js`):** Ranks candidate Vault PDFs by citekey, item key, year/suffix (`2020a` vs `2020b`), and surname instead of picking the first match.
+
 ## 1.1.1
 
 ### Fixed

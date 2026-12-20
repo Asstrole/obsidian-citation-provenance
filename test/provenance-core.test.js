@@ -672,3 +672,72 @@ test("1.1.0: missing page locator on direct quotes is counted and annotated", as
   const rows = core.collectFindings(audit, null);
   assert.match(rows[0].detail, /No page number cited/);
 });
+
+test("1.2.0: multi-source bulleted [!quote] callout extracts and pairs each quote separately", () => {
+  const md = [
+    "> [!quote] Dialectical Pair",
+    '> - ● **Smith (2019)**: "Models of provenance must remain auditable at every stage" — [p. 13](zotero://open-pdf/library/items/AAAAAAAA?page=13)',
+    '> - ● **Rivera (2021)**: "slow first order drift in measured attitudes across decades" — [p. 7](zotero://open-pdf/groups/54321/items/BBBBBBBB?page=7)',
+  ].join("\n");
+  const a = core.analyzeDraft(md);
+  assert.equal(a.quotes.length, 2);
+  assert.equal(a.paired.length, 2);
+  assert.equal(a.paired[0].citation.itemKey, "AAAAAAAA");
+  assert.equal(a.paired[0].citation.groupId, null);
+  assert.equal(a.paired[1].citation.itemKey, "BBBBBBBB");
+  assert.equal(a.paired[1].citation.groupId, "54321");
+});
+
+test("1.2.0: buildZoteroLocalUrl and buildZoteroSearchUrl support group libraries", () => {
+  assert.equal(
+    core.buildZoteroLocalUrl("items/ABCD1234", { format: "json" }, { groupId: "99887" }),
+    "http://localhost:23119/api/groups/99887/items/ABCD1234?format=json"
+  );
+  assert.equal(
+    core.buildZoteroLocalUrl("items/ABCD1234", { format: "json" }),
+    "http://localhost:23119/api/users/0/items/ABCD1234?format=json"
+  );
+  assert.match(core.buildZoteroSearchUrl({ citekey: "smith2020", groupId: "42" }), /\/api\/groups\/42\/items\?/);
+});
+
+test("1.2.0: pagesFromLiteratureNote parses [!tnt-*] markdown zotero:// page links", () => {
+  const note = [
+    "> [!tnt-4] Findings",
+    '> - "Empirical provenance labels reliably anchor buyer confidence in archival auctions." — [p. 22](zotero://open-pdf/library/items/ABCD1234?page=22)',
+  ].join("\n");
+  const pages = core.pagesFromLiteratureNote(note);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].label, "22");
+  const v = core.verifyQuote("Empirical provenance labels reliably anchor buyer confidence in archival auctions.", pages, { locator: core.parseLocator("p. 22") });
+  assert.equal(v.status, "exact");
+  assert.equal(v.page, "22");
+});
+
+test("1.2.0: auditFolderDrafts pools shared References.md across chapters", async () => {
+  const drafts = [
+    { path: "Book/Ch1.md", text: '"Models of provenance must remain auditable at every stage" (Smith, 2019, p. 13).\n' },
+    { path: "Book/Ch2.md", text: '"slow first order drift in measured attitudes across decades" (Rivera, 2021, p. 7).\n' },
+    { path: "Book/References.md", text: "## References\nSmith, A. (2019). Provenance.\nRivera, B. (2021). Drift.\n" },
+  ];
+  const folder = await core.auditFolderDrafts(drafts, {
+    resolvePages: async (c) =>
+      c.surname === "Smith"
+        ? [{ index: 1, label: "13", text: "Models of provenance must remain auditable at every stage." }]
+        : [{ index: 1, label: "7", text: "slow first order drift in measured attitudes across decades." }],
+  });
+  assert.equal(folder.references.sharedMode, true);
+  assert.equal(folder.references.missing.length, 0);
+  assert.equal(folder.references.orphans.length, 0);
+});
+
+test("1.2.0: buildAuditFrontmatterSummary follows highest-severity precedence", () => {
+  assert.deepEqual(core.buildAuditFrontmatterSummary({ summary: { score: 98, unverified: 0, wrongPage: 0, missingReferences: 0 } }, null, "2026-12-20"), {
+    tct_audit: "pass",
+    tct_audit_score: 98,
+    tct_audit_date: "2026-12-20",
+  });
+  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 70, unverified: 1 } }, null, "2026-12-20").tct_audit, "warn");
+  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80, unverified: 1 } }, { summary: { preprintSuperseded: 1 } }, "2026-12-20").tct_audit, "preprint-upgraded");
+  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80 } }, { summary: { concern: 1, preprintSuperseded: 1 } }, "2026-12-20").tct_audit, "concern");
+  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80 } }, { summary: { retracted: 1, concern: 1 } }, "2026-12-20").tct_audit, "retracted");
+});

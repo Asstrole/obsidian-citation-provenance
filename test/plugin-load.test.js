@@ -104,7 +104,15 @@ function buildEnv() {
     setActiveLeaf: () => {},
     getLeaf: () => leaf,
   };
-  const app = { vault, workspace };
+  const frontmatters = new Map();
+  const fileManager = {
+    processFrontMatter: async (file, updater) => {
+      const fm = frontmatters.get(file.path) || {};
+      updater(fm);
+      frontmatters.set(file.path, fm);
+    },
+  };
+  const app = { vault, workspace, fileManager };
 
   const obsidian = {
     Plugin, ItemView, Modal, Notice, Setting, PluginSettingTab, MarkdownView, TFile, TFolder,
@@ -131,7 +139,7 @@ function buildEnv() {
       return { status: 404 };
     },
   };
-  return { log, app, obsidian, viewLeaf, mdView, files, riveraNote };
+  return { log, app, obsidian, viewLeaf, mdView, files, riveraNote, frontmatters };
 }
 
 for (const rel of ["../src/main.js", "../main.js"]) {
@@ -155,7 +163,7 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     await plugin.onload();
     const { log } = env;
 
-    assert.deepEqual(Object.keys(log.commands).sort(), ["audit-current-folder", "audit-current-note", "check-retractions", "clear-source-cache", "export-certificate-csv", "export-certificate-md", "open-sidebar"]);
+    assert.deepEqual(Object.keys(log.commands).sort(), ["audit-active-draft", "audit-current-folder", "audit-current-note", "check-retractions", "clear-source-cache", "export-certificate-csv", "export-certificate-md", "open-sidebar", "write-audit-frontmatter"]);
     assert.ok(log.views["citation-provenance-audit"] && log.ribbon && log.tab);
     log.tab.display();
 
@@ -180,11 +188,14 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     assert.equal(audit.references.missing.length, 1);
     assert.equal(audit.references.orphans.length, 1);
 
-    // Sidebar renders 5 toolbar buttons (including Audit folder), ring, pills and cards; filters and click-to-jump work.
+    // Sidebar renders 6 toolbar buttons (including Audit folder and Save tct_audit), ring, pills and cards; filters and click-to-jump work.
     view.render();
-    assert.equal(view.contentEl.all("cpa-btn").length, 5);
+    assert.equal(view.contentEl.all("cpa-btn").length, 6);
     assert.equal(view.contentEl.all("cpa-pill").length, 5);
     assert.equal(view.contentEl.all("cpa-ring-num").length, 1);
+    assert.ok(global.window.__researcherSuiteRegistry && global.window.__researcherSuiteRegistry.getPlugin("citation-provenance"), "registers on __researcherSuiteRegistry");
+    assert.ok(typeof log.commands["audit-active-draft"].callback === "function", "exposes audit-active-draft alias");
+    assert.ok(Array.isArray(log.tab.getSettingDefinitions()) && log.tab.getSettingDefinitions().length >= 10, "exposes getSettingDefinitions");
     const total = view.contentEl.all("cpa-card").length;
     assert.ok(total >= 7);
     plugin.state.filter = "page";
@@ -206,6 +217,14 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     plugin.state.filter = "retractions";
     view.render();
     assert.equal(view.contentEl.all("cpa-card").length, 1);
+
+    // Opt-in tct_audit frontmatter write-back & Registry integrity lookup (while shield result is active).
+    const fmRes = await plugin.writeAuditToFrontmatter();
+    assert.equal(fmRes.tct_audit, "retracted");
+    assert.equal(env.frontmatters.get("Drafts/Draft.md").tct_audit, "retracted");
+    assert.equal(global.window.__researcherSuiteRegistry.getPlugin("citation-provenance").getItemIntegrityStatus("10.9999/retracted.1"), "retracted");
+    const lastHist = global.window.__researcherSuiteRegistry.getPlugin("citation-provenance").getLastAuditForFile("Drafts/Draft.md");
+    assert.ok(lastHist && lastHist.frontmatterSummary.tct_audit === "retracted");
 
     // Exports.
     await log.commands["export-certificate-md"].callback();
@@ -233,10 +252,12 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     await log.commands["audit-current-note"].callback();
     assert.ok(plugin.state.audit && plugin.state.audit.results.length === 5, "audit falls back to getMostRecentLeaf");
 
-    // clear-source-cache clears the persistent LRU cache.
+    // clear-source-cache clears both persistent caches.
     assert.ok(plugin.sourceCache.size > 0);
+    assert.ok(plugin.shieldCache.size > 0);
     await log.commands["clear-source-cache"].callback();
     assert.equal(plugin.sourceCache.size, 0);
+    assert.equal(plugin.shieldCache.size, 0);
   });
 }
 

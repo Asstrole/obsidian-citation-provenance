@@ -186,6 +186,39 @@
   margin-top: 4px;
   word-break: break-word;
 }
+.cpa-diff-del {
+  background: color-mix(in srgb, var(--color-red) 20%, transparent);
+  color: var(--text-error);
+  border-bottom: 1px dashed var(--text-error);
+  opacity: 0.88;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+.cpa-diff-ins {
+  background: color-mix(in srgb, var(--color-green) 20%, transparent);
+  color: var(--color-green);
+  padding: 0 2px;
+  border-radius: 3px;
+}
+.cpa-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.cpa-mini-btn {
+  font-size: var(--font-ui-smallest, 11px);
+  padding: 2px 7px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: color-mix(in srgb, var(--background-primary) 75%, transparent);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.cpa-mini-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
 .cpa-brand-row {
   display: flex;
   align-items: center;
