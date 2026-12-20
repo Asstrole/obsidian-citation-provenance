@@ -39,8 +39,8 @@
     <text x="38" y="16.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e2e8f0">↻ Audit note</text>
 
     <rect x="82" y="0" width="84" height="26" rx="6" fill="#232836" stroke="#3a4257"/>
-    <path d="M92 9.5 h4.2 l1.3 1.5 h5.5 v6.5 h-11 z" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round"/>
-    <text x="108" y="16.5" font-size="10.5" font-weight="600" fill="#e2e8f0">Audit folder</text>
+    <path d="M89 9.5 h4.2 l1.3 1.5 h5.5 v6.5 h-11 z" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round"/>
+    <text x="104" y="16.5" font-size="10.2" font-weight="600" fill="#e2e8f0">Audit folder</text>
 
     <rect x="172" y="0" width="114" height="26" rx="6" fill="#232836" stroke="#3a4257"/>
     <path d="M185 8.3 L189.5 10 V13.6 C189.5 16.4 187.6 18.4 185 19.3 C182.4 18.4 180.5 16.4 180.5 13.6 V10 Z" fill="none" stroke="#fbbf24" stroke-width="1.2" stroke-linejoin="round"/>
