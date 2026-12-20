@@ -169,6 +169,12 @@
   color: var(--text-accent);
   margin-top: 2px;
 }
+.cpa-source {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-top: 2px;
+  word-break: break-word;
+}
 .cpa-text {
   font-size: var(--font-ui-smaller);
   margin-top: 4px;

@@ -100,6 +100,7 @@ async function requestFn({ url, method, headers }) {
  * Lightweight streaming cursor over ZotFlow's IndexedDB `items` store:
  * extracts only compact metadata/annotation fields instead of calling `.getAll()`
  * and copying full HTML notes across large (10k–20k item) Zotero libraries into RAM.
+ * ZotFlow stores each Zotero item payload at `record.raw.data`.
  */
 function scanZotflowLightweight() {
   return new Promise((resolve) => {
@@ -122,6 +123,7 @@ function scanZotflowLightweight() {
       }
       const tops = [];
       const attachmentsByParent = new Map();
+      const attachmentByKey = new Map();
       const annotationsByParent = new Map();
       const tx = db.transaction("items", "readonly");
       const curReq = tx.objectStore("items").openCursor();
@@ -129,14 +131,19 @@ function scanZotflowLightweight() {
         const cursor = ev.target.result;
         if (!cursor) {
           db.close();
-          resolve({ tops, attachmentsByParent, annotationsByParent });
+          resolve({ tops, attachmentsByParent, attachmentByKey, annotationsByParent });
           return;
         }
-        const raw = cursor.value || {};
-        const d = raw.data || raw;
-        const itemType = raw.itemType || d.itemType || "";
-        const key = d.key || raw.key || "";
-        const parentItem = raw.parentItem || d.parentItem || "";
+        const v = cursor.value || {};
+        if (v.trashed === 1) {
+          cursor.continue();
+          return;
+        }
+        const d = (v.raw && v.raw.data) || v.data || v;
+        const itemType = v.itemType || d.itemType || "";
+        const key = v.key || d.key || "";
+        const libraryID = v.libraryID != null ? v.libraryID : d.libraryID;
+        const parentItem = v.parentItem || d.parentItem || "";
         if (itemType === "annotation") {
           const text = d.annotationText || d.text || "";
           if (text && parentItem) {
@@ -144,18 +151,30 @@ function scanZotflowLightweight() {
             annotationsByParent.get(parentItem).push({ text, pageLabel: d.annotationPageLabel || d.pageLabel || null });
           }
         } else if (itemType === "attachment") {
-          if (key && parentItem) {
-            if (!attachmentsByParent.has(parentItem)) attachmentsByParent.set(parentItem, []);
-            attachmentsByParent.get(parentItem).push(key);
+          if (key) {
+            const att = {
+              key,
+              libraryID,
+              contentType: d.contentType || "",
+              filename: d.filename || v.title || d.title || "",
+              parentItem,
+            };
+            attachmentByKey.set(key, att);
+            if (parentItem) {
+              if (!attachmentsByParent.has(parentItem)) attachmentsByParent.set(parentItem, []);
+              attachmentsByParent.get(parentItem).push(att);
+            }
           }
         } else if (itemType && itemType !== "note" && key) {
           // Keep ONLY compact matching fields (never retain large HTML bodies or blobs).
           tops.push({
             key,
+            libraryID,
             itemType,
-            title: d.title || "",
+            title: v.title || d.title || "",
             date: d.date || "",
             extra: d.extra || "",
+            citationKey: v.citationKey || d.citationKey || "",
             creators: d.creators || [],
           });
         }
@@ -169,75 +188,237 @@ function scanZotflowLightweight() {
   });
 }
 
+function readZotflowFile(libraryID, attKey) {
+  return new Promise((resolve) => {
+    if (!window.indexedDB || libraryID == null || !attKey) {
+      resolve(null);
+      return;
+    }
+    let req;
+    try {
+      req = window.indexedDB.open("zotflow-dev");
+    } catch {
+      resolve(null);
+      return;
+    }
+    req.onupgradeneeded = () => req.transaction.abort();
+    req.onerror = () => resolve(null);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("files")) {
+        db.close();
+        resolve(null);
+        return;
+      }
+      try {
+        const tx = db.transaction("files", "readonly");
+        const getReq = tx.objectStore("files").get([libraryID, attKey]);
+        getReq.onsuccess = () => {
+          db.close();
+          resolve(getReq.result || null);
+        };
+        getReq.onerror = () => {
+          db.close();
+          resolve(null);
+        };
+      } catch {
+        db.close();
+        resolve(null);
+      }
+    };
+  });
+}
+
+const SOURCE_CACHE_MAX = 24;
+
 class SourceResolver {
   constructor(plugin) {
     this.plugin = plugin;
     this.app = plugin.app;
     this.settings = plugin.settings;
-    this.pdfCache = new Map();
+    this.pdfCache = plugin.sourceCache || new Map();
     this.zotflowIndex = undefined;
+    this.litNoteIndex = undefined;
     this.zoteroDown = false;
-    this.notes = [];
+  }
+
+  cacheGet(key) {
+    if (!key || !this.pdfCache.has(key)) return undefined;
+    const val = this.pdfCache.get(key);
+    this.pdfCache.delete(key);
+    this.pdfCache.set(key, val);
+    return val;
+  }
+
+  cacheSet(key, val) {
+    if (!key) return;
+    if (this.pdfCache.has(key)) this.pdfCache.delete(key);
+    this.pdfCache.set(key, val);
+    while (this.pdfCache.size > SOURCE_CACHE_MAX) {
+      const oldest = this.pdfCache.keys().next().value;
+      this.pdfCache.delete(oldest);
+    }
+  }
+
+  ensureLitNoteIndex() {
+    if (this.litNoteIndex !== undefined) return this.litNoteIndex;
+    const folder = normalizePath(this.settings.literatureFolder || "").replace(/^\/+|\/+$/g, "");
+    const files = this.app.vault.getMarkdownFiles().filter((f) => !folder || f.path.startsWith(folder + "/"));
+    const byCitekey = new Map();
+    const byZoteroKey = new Map();
+    const entries = [];
+    const mc = this.app.metadataCache;
+    if (mc && typeof mc.getFileCache === "function") {
+      for (const file of files) {
+        const cache = mc.getFileCache(file);
+        const fm = cache && cache.frontmatter;
+        if (!fm) continue;
+        if (fm.citationKey) byCitekey.set(String(fm.citationKey).trim().toLowerCase(), { file, fm });
+        if (fm["zotero-key"]) byZoteroKey.set(String(fm["zotero-key"]).trim(), { file, fm });
+        const rawCreators = Array.isArray(fm.creators) ? fm.creators : fm.creators ? [fm.creators] : [];
+        const firstCreator = rawCreators.length ? String(rawCreators[0]).trim() : "";
+        const firstCreatorKeys = [];
+        if (firstCreator) {
+          const fullKey = core.authorMatchKey(firstCreator);
+          if (fullKey) firstCreatorKeys.push(fullKey);
+          const parts = firstCreator.split(/\s+/);
+          const lastKey = core.authorMatchKey(parts[parts.length - 1]);
+          if (lastKey && !firstCreatorKeys.includes(lastKey)) firstCreatorKeys.push(lastKey);
+        }
+        const ym = /\d{4}/.exec(String(fm.year != null ? fm.year : fm.date || ""));
+        if (firstCreatorKeys.length || ym) {
+          entries.push({ file, fm, firstCreatorKeys, year: ym ? ym[0] : null });
+        }
+      }
+    }
+    this.litNoteIndex = { files, byCitekey, byZoteroKey, entries };
+    return this.litNoteIndex;
+  }
+
+  literatureNoteFor(cit) {
+    const idx = this.ensureLitNoteIndex();
+    if (cit.citekey) {
+      const hit = idx.byCitekey.get(String(cit.citekey).trim().toLowerCase());
+      if (hit) return hit;
+    }
+    if (cit.itemKey) {
+      const hit = idx.byZoteroKey.get(String(cit.itemKey).trim());
+      if (hit) return hit;
+    }
+    if (cit.surname && cit.year) {
+      const sk = core.authorMatchKey(cit.surname);
+      const y4 = String(cit.year).slice(0, 4);
+      if (sk && /^\d{4}$/.test(y4)) {
+        const hit = idx.entries.find((e) => e.year === y4 && e.firstCreatorKeys.includes(sk));
+        if (hit) return hit;
+      }
+    }
+    const file = idx.files.find((f) => core.fileMatchesCitation(f.basename, cit));
+    if (!file) return null;
+    const mc = this.app.metadataCache;
+    const fm = mc && typeof mc.getFileCache === "function" ? (mc.getFileCache(file) || {}).frontmatter || null : null;
+    return { file, fm };
   }
 
   async resolve(cit) {
     const s = this.settings;
-    // Order full-text page-accurate sources FIRST (Vault PDF -> Zotero Local PDF),
-    // and partial/excerpt sources SECOND (Literature Note -> ZotFlow annotations).
+    const litHit = this.literatureNoteFor(cit);
+    const enriched = Object.assign({}, cit, {
+      itemKey: cit.itemKey || (litHit && litHit.fm && litHit.fm["zotero-key"] ? String(litHit.fm["zotero-key"]).trim() : null),
+      citekey: cit.citekey || (litHit && litHit.fm && litHit.fm.citationKey ? String(litHit.fm.citationKey).trim() : null),
+    });
+    // Prefer full, paged sources first; merge partial or unpaged fallbacks when needed.
     const steps = [
-      [s.useVaultPdfs, "pdf", () => this.fromVaultPdf(cit)],
-      [s.useZoteroLocal, "zotero-local", () => this.fromZoteroLocal(cit)],
-      [s.useLiteratureNotes, "literature-note", () => this.fromLiteratureNote(cit)],
-      [s.useZotflow, "zotflow-annotations", () => this.fromZotflow(cit)],
+      [s.useVaultPdfs, "pdf", () => this.fromVaultPdf(enriched)],
+      [s.useZotflow, "zotflow-pdf", () => this.fromZotflowPdf(enriched)],
+      [s.useZoteroLocal, "zotero-pdf", () => this.fromZoteroLocal(enriched)],
+      [s.useLiteratureNotes, "literature-note", () => this.fromLiteratureNote(enriched, litHit)],
+      [s.useZotflow, "zotflow-annotations", () => this.fromZotflow(enriched)],
     ];
+    const collected = [];
     for (const [enabled, kind, fn] of steps) {
       if (!enabled) continue;
       try {
         const res = await fn();
-        if (res && res.pages && res.pages.length) return Object.assign({ kind }, res);
+        if (!res || !res.pages || !res.pages.length) continue;
+        const effKind = res.kind || kind;
+        const isPartial = !!res.partial || res.pages.every((p) => Boolean(p.partial));
+        const isPaged = res.pages.some((p) => p.label !== null);
+        if (!isPartial && isPaged) {
+          return Object.assign({}, res, { kind: effKind, partial: false });
+        }
+        collected.push({ pages: res.pages, partial: isPartial, kind: effKind, title: res.title || null });
       } catch (e) {
         console.debug("[citation-provenance] source step failed:", kind, e);
       }
     }
-    return null;
+    if (!collected.length) return null;
+    if (collected.length === 1) {
+      return { pages: collected[0].pages, partial: collected[0].partial, kind: collected[0].kind, title: collected[0].title };
+    }
+    const mergedPages = [];
+    for (const c of collected) {
+      for (const p of c.pages) {
+        const copy = Object.assign({}, p, { index: mergedPages.length + 1 });
+        delete copy.partial;
+        mergedPages.push(copy);
+      }
+    }
+    return {
+      pages: mergedPages,
+      partial: collected.every((c) => c.partial),
+      kind: collected.map((c) => c.kind).join("+"),
+      title: collected[0].title,
+    };
   }
 
   async parsePdfBinary(arrayBuffer, cacheKey, title) {
-    if (cacheKey && this.pdfCache.has(cacheKey)) return this.pdfCache.get(cacheKey);
+    const cached = this.cacheGet(cacheKey);
+    if (cached) return cached;
     const pdfjs = await loadPdfJs();
     const doc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
-    const items = [];
-    for (let i = 1; i <= doc.numPages; i++) {
-      const page = await doc.getPage(i);
-      items.push((await page.getTextContent()).items);
-    }
-    let labels = null;
     try {
-      labels = await doc.getPageLabels();
-    } catch {
-      labels = null;
+      const items = [];
+      for (let i = 1; i <= doc.numPages; i++) {
+        const page = await doc.getPage(i);
+        items.push((await page.getTextContent()).items);
+      }
+      let labels = null;
+      try {
+        labels = await doc.getPageLabels();
+      } catch {
+        labels = null;
+      }
+      const res = { pages: core.pagesFromTextItems(items, labels), title: title || cacheKey || "PDF" };
+      this.cacheSet(cacheKey, res);
+      return res;
+    } finally {
+      if (doc && typeof doc.destroy === "function") {
+        try {
+          await doc.destroy();
+        } catch {
+          // Ignore pdf.js teardown errors.
+        }
+      }
     }
-    const res = { pages: core.pagesFromTextItems(items, labels), title: title || cacheKey || "PDF" };
-    if (cacheKey) this.pdfCache.set(cacheKey, res);
-    return res;
   }
 
   async fromVaultPdf(cit) {
     const files = this.app.vault.getFiles().filter((f) => f.extension.toLowerCase() === "pdf" && core.fileMatchesCitation(f.basename, cit));
     if (!files.length) return null;
     const file = files[0];
-    const key = file.path + ":" + file.stat.mtime;
-    if (this.pdfCache.has(key)) return this.pdfCache.get(key);
+    const key = `vault:${file.path}:${file.stat.mtime}`;
+    const cached = this.cacheGet(key);
+    if (cached) return cached;
     return await this.parsePdfBinary(await this.app.vault.readBinary(file), key, file.path);
   }
 
-  async fromLiteratureNote(cit) {
-    const folder = normalizePath(this.settings.literatureFolder || "").replace(/^\/+|\/+$/g, "");
-    const files = this.app.vault.getMarkdownFiles().filter((f) => (!folder || f.path.startsWith(folder + "/")) && core.fileMatchesCitation(f.basename, cit));
-    if (!files.length) return null;
-    const pages = core.pagesFromLiteratureNote(await this.app.vault.cachedRead(files[0]));
+  async fromLiteratureNote(cit, preMatched) {
+    const hit = preMatched || this.literatureNoteFor(cit);
+    if (!hit || !hit.file) return null;
+    const pages = core.pagesFromLiteratureNote(await this.app.vault.cachedRead(hit.file));
     const partial = pages.every((p) => Boolean(p.partial));
-    return { pages, partial, title: files[0].path };
+    return { pages, partial, title: hit.file.path };
   }
 
   async fromZoteroLocal(cit) {
@@ -268,7 +449,7 @@ class SourceResolver {
       }
     }
 
-    // 2. Otherwise search Zotero local API by author / citekey
+    // 2. Otherwise search Zotero local API by citekey or author + year
     if (!pdfKey) {
       let items;
       try {
@@ -293,50 +474,101 @@ class SourceResolver {
       pdfKey = pdf.key;
     }
 
-    // 3. Prefer actual PDF binary (/file -> loadPdfJs) for exact printed page labels & page verification
-    const cacheKey = `zotero-pdf:${pdfKey}`;
-    if (this.pdfCache.has(cacheKey)) return this.pdfCache.get(cacheKey);
+    // 3. Try PDF binary (/file -> loadPdfJs); Zotero 7 typically 302-redirects to file:// so fallback handles it.
+    const pdfCacheKey = `zotero-pdf:${pdfKey}`;
+    const cachedPdf = this.cacheGet(pdfCacheKey);
+    if (cachedPdf) return Object.assign({ kind: "zotero-pdf" }, cachedPdf);
     try {
       const binRes = await requestUrl({ url: core.buildZoteroLocalUrl(`items/${pdfKey}/file`), throw: false });
       if (binRes.status === 200 && binRes.arrayBuffer && binRes.arrayBuffer.byteLength > 256) {
-        return await this.parsePdfBinary(binRes.arrayBuffer, cacheKey, title || pdfKey);
+        const parsed = await this.parsePdfBinary(binRes.arrayBuffer, pdfCacheKey, title || pdfKey);
+        return Object.assign({ kind: "zotero-pdf" }, parsed);
       }
     } catch {
       // Fall through cleanly to /fulltext fallback
     }
 
-    // 4. Fallback: Zotero /fulltext (unpaged unless form feeds are present)
+    // 4. Fallback: Zotero /fulltext (usually unpaged unless form feeds are present)
+    const ftCacheKey = `zotero-fulltext:${pdfKey}`;
+    const cachedFt = this.cacheGet(ftCacheKey);
+    if (cachedFt) return Object.assign({ kind: "zotero-fulltext" }, cachedFt);
     try {
       const ft = await requestUrl({ url: core.buildZoteroLocalUrl(`items/${pdfKey}/fulltext`), throw: false });
       if (ft.status !== 200 || !ft.json || !ft.json.content) return null;
       const content = String(ft.json.content);
-      const pages = content.includes("\f") ? core.pagesFromPlainText(content) : [{ index: 1, label: null, text: content }];
+      const pages = content.includes("\f") ? core.pagesFromPlainText(content) : [{ index: 1, label: null, labelSource: "none", text: content }];
       const res = { pages, title: title || pdfKey };
-      this.pdfCache.set(cacheKey, res);
-      return res;
+      this.cacheSet(ftCacheKey, res);
+      return Object.assign({ kind: "zotero-fulltext" }, res);
     } catch {
       return null;
     }
+  }
+
+  zotflowCandidateAttachments(idx, cit) {
+    const seen = new Set();
+    const out = [];
+    const add = (att) => {
+      if (!att || !att.key) return;
+      const k = `${att.libraryID}:${att.key}`;
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(att);
+    };
+    let topKey = null;
+    if (cit.itemKey) {
+      const directAtt = idx.attachmentByKey.get(cit.itemKey);
+      if (directAtt) {
+        add(directAtt);
+        topKey = directAtt.parentItem || null;
+      } else {
+        topKey = cit.itemKey;
+      }
+    }
+    if (!topKey) {
+      const hit = core.matchZoteroItem(idx.tops, cit);
+      topKey = hit ? hit.key : null;
+    }
+    if (topKey) {
+      for (const att of idx.attachmentsByParent.get(topKey) || []) add(att);
+    }
+    return { topKey, attachments: out };
+  }
+
+  async fromZotflowPdf(cit) {
+    if (this.zotflowIndex === undefined) this.zotflowIndex = await scanZotflowLightweight();
+    const idx = this.zotflowIndex;
+    if (!idx) return null;
+    const { attachments } = this.zotflowCandidateAttachments(idx, cit);
+    const pdfAtts = attachments.filter((att) => !att.contentType || att.contentType === "application/pdf" || /\.pdf$/i.test(att.filename));
+    for (const att of pdfAtts) {
+      const rec = await readZotflowFile(att.libraryID, att.key);
+      if (!rec || !rec.buffer) continue;
+      if (rec.mimeType && !/pdf/i.test(rec.mimeType)) continue;
+      const rawBuf = rec.buffer instanceof ArrayBuffer ? rec.buffer : rec.buffer.buffer;
+      if (!rawBuf || rawBuf.byteLength <= 256) continue;
+      const cacheKey = `zotflow-pdf:${att.libraryID}:${att.key}:${rec.md5 || rec.size || rawBuf.byteLength}`;
+      const cached = this.cacheGet(cacheKey);
+      if (cached) return Object.assign({ kind: "zotflow-pdf" }, cached);
+      const copy = typeof rawBuf.slice === "function" ? rawBuf.slice(0) : rawBuf;
+      const parsed = await this.parsePdfBinary(copy, cacheKey, rec.fileName || att.filename || att.key);
+      return Object.assign({ kind: "zotflow-pdf" }, parsed);
+    }
+    return null;
   }
 
   async fromZotflow(cit) {
     if (this.zotflowIndex === undefined) this.zotflowIndex = await scanZotflowLightweight();
     const idx = this.zotflowIndex;
     if (!idx) return null;
-    let topKey = cit.itemKey || null;
-    if (!topKey) {
-      const hit = core.matchZoteroItem(idx.tops, cit);
-      topKey = hit ? hit.key : null;
-    }
-    if (!topKey) return null;
-    const attKeys = new Set(idx.attachmentsByParent.get(topKey) || []);
-    if (cit.itemKey) attKeys.add(cit.itemKey);
+    const { topKey, attachments } = this.zotflowCandidateAttachments(idx, cit);
+    if (!topKey && !attachments.length) return null;
     const ann = [];
-    for (const ak of attKeys) {
-      for (const a of idx.annotationsByParent.get(ak) || []) ann.push(a);
+    for (const att of attachments) {
+      for (const a of idx.annotationsByParent.get(att.key) || []) ann.push(a);
     }
     const pages = core.pagesFromAnnotations(ann);
-    return pages.length ? { pages, partial: true, title: topKey } : null;
+    return pages.length ? { pages, partial: true, title: topKey || (attachments[0] && attachments[0].key) || "ZotFlow" } : null;
   }
 }
 
@@ -346,6 +578,7 @@ class ProvenancePlugin extends obsidian.Plugin {
   async onload() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
     this.state = { path: null, audit: null, shield: null, filter: "all", busy: null };
+    this.sourceCache = new Map();
 
     this.registerView(VIEW_TYPE, (leaf) => new AuditView(leaf, this));
     this.addRibbonIcon("shield-check", "Open provenance audit", () => this.activateView());
@@ -355,6 +588,14 @@ class ProvenancePlugin extends obsidian.Plugin {
     this.addCommand({ id: "open-sidebar", name: "Open audit sidebar", callback: () => this.activateView() });
     this.addCommand({ id: "export-certificate-md", name: "Export audit certificate (markdown)", callback: () => this.exportCertificate("md") });
     this.addCommand({ id: "export-certificate-csv", name: "Export audit certificate (CSV)", callback: () => this.exportCertificate("csv") });
+    this.addCommand({
+      id: "clear-source-cache",
+      name: "Clear cached source text",
+      callback: () => {
+        this.sourceCache.clear();
+        new Notice("Cleared cached source text.");
+      },
+    });
     if (typeof this.registerEvent === "function" && typeof this.app.workspace.on === "function") {
       this.registerEvent(
         this.app.workspace.on("file-menu", (menu, file) => {
@@ -398,10 +639,27 @@ class ProvenancePlugin extends obsidian.Plugin {
     this.refreshViews();
   }
 
-  /** Resolve the note to audit: active markdown view first, otherwise the last audited file. */
-  async currentNote() {
-    const mv = this.app.workspace.getActiveViewOfType(MarkdownView);
+  activeMarkdownCandidate() {
+    const ws = this.app.workspace;
+    const mv = ws.getActiveViewOfType(MarkdownView);
     if (mv && mv.file) return { file: mv.file, text: mv.editor.getValue() };
+    if (typeof ws.getMostRecentLeaf === "function") {
+      const leaf = ws.rootSplit ? ws.getMostRecentLeaf(ws.rootSplit) : ws.getMostRecentLeaf();
+      if (leaf && leaf.view instanceof MarkdownView && leaf.view.file) {
+        return { file: leaf.view.file, text: leaf.view.editor.getValue() };
+      }
+    }
+    if (typeof ws.getActiveFile === "function") {
+      const af = ws.getActiveFile();
+      if (af instanceof TFile && af.extension === "md") return { file: af, text: null };
+    }
+    return null;
+  }
+
+  /** Resolve the note to audit: active or most-recent markdown view first, otherwise active file or last audited file. */
+  async currentNote() {
+    const cand = this.activeMarkdownCandidate();
+    if (cand) return { file: cand.file, text: cand.text !== null ? cand.text : await this.app.vault.read(cand.file) };
     const f = this.state.path ? this.app.vault.getAbstractFileByPath(this.state.path) : null;
     if (f instanceof TFile) return { file: f, text: await this.app.vault.read(f) };
     new Notice("Open a markdown note to audit.");
@@ -440,8 +698,8 @@ class ProvenancePlugin extends obsidian.Plugin {
   async runFolderAudit(explicitFolderPath) {
     let folderPath = explicitFolderPath;
     if (folderPath == null) {
-      const mv = this.app.workspace.getActiveViewOfType(MarkdownView);
-      const activeFile = mv && mv.file;
+      const cand = this.activeMarkdownCandidate();
+      const activeFile = cand && cand.file;
       if (!activeFile) {
         new Notice("Open a note or right-click a folder in File Explorer to audit a folder.");
         return;
@@ -612,7 +870,7 @@ class AuditView extends ItemView {
     const meta = head.createDiv({ cls: "cpa-meta" });
     meta.createDiv({ cls: "cpa-note", text: st.isFolder ? `📁 ${st.path} (${s.filesAudited || 0} notes)` : st.path.split("/").pop() });
     meta.createDiv({ cls: "cpa-stats", text: `${s.exact} exact, ${s.variance} variance, ${s.wrongPage} wrong page, ${s.unverified} unverified` });
-    meta.createDiv({ cls: "cpa-stats", text: `${s.missingReferences} missing refs, ${s.orphanReferences} orphans, ${s.sourceUnavailable} sources unavailable` });
+    meta.createDiv({ cls: "cpa-stats", text: `${s.missingReferences} missing refs, ${s.orphanReferences} orphans, ${s.sourceUnavailable} sources unavailable, ${s.quotesMissingLocator || 0} quotes without page number` });
     if (!st.audit.references.hasReferencesSection) meta.createDiv({ cls: "cpa-warn", text: "No References heading found." });
     if (!st.shield) meta.createDiv({ cls: "cpa-stats", text: "Retraction check not run." });
 
@@ -637,6 +895,7 @@ class AuditView extends ItemView {
       top.createSpan({ cls: "cpa-title", text: r.title });
       if (r.line) top.createSpan({ cls: "cpa-line", text: r.filePath ? `${r.filePath.split("/").pop()}:L${r.line}` : `L${r.line}` });
       if (r.citation) card.createDiv({ cls: "cpa-cite", text: r.citation });
+      if (r.source) card.createDiv({ cls: "cpa-source", text: r.source });
       if (r.text) card.createDiv({ cls: "cpa-text", text: r.text.length > 160 ? r.text.slice(0, 157) + "..." : r.text });
       if (r.detail) card.createDiv({ cls: "cpa-detail", text: r.detail });
       if (r.line) card.addEventListener("click", () => this.plugin.jumpTo(r));
@@ -722,8 +981,8 @@ class ProvenanceSettingTab extends PluginSettingTab {
     toggle("Vault PDFs", "Read the text layer of PDFs in this vault whose file name contains the author, year or citekey.", "useVaultPdfs");
     toggle("Literature notes", "Use notes with page markers such as [p. 12] or a Page 12 heading.", "useLiteratureNotes");
     text("Literature notes folder", "Only notes in this folder are searched. Leave empty for the whole vault.", "literatureFolder", "_Literature_Notes");
-    toggle("Zotero local API", "Ask Zotero on this computer (localhost, port 23119) for the attached PDF binary (full page verification) or full text. Desktop only; fails quietly elsewhere.", "useZoteroLocal");
-    toggle("ZotFlow annotations", "Read highlight text from the ZotFlow local database. Highlights cover only part of a paper.", "useZotflow");
+    toggle("Zotero local API", "Ask Zotero on this computer (localhost, port 23119) for the attached PDF or full text (full text usually has no printed page numbers). Desktop only; fails quietly elsewhere.", "useZoteroLocal");
+    toggle("ZotFlow cached PDFs and annotations", "Read cached PDF binaries (full page verification) and highlight text from the ZotFlow local database. Highlights cover only part of a paper.", "useZotflow");
     new Setting(containerEl).setName("Quote detection").setHeading();
     new Setting(containerEl).setName("Minimum words in a quote").setDesc("Shorter quotations are treated as scare quotes and skipped.").addSlider((sl) => sl.setLimits(2, 12, 1).setValue(s.minQuoteWords).setDynamicTooltip().onChange(async (v) => { s.minQuoteWords = v; await save(); }));
     new Setting(containerEl).setName("Retraction check (network, only when you run it)").setHeading();
