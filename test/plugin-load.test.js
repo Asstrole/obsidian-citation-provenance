@@ -180,8 +180,9 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     assert.equal(audit.references.missing.length, 1);
     assert.equal(audit.references.orphans.length, 1);
 
-    // Sidebar renders ring, pills and cards; filters and click-to-jump work.
+    // Sidebar renders 5 toolbar buttons (including Audit folder), ring, pills and cards; filters and click-to-jump work.
     view.render();
+    assert.equal(view.contentEl.all("cpa-btn").length, 5);
     assert.equal(view.contentEl.all("cpa-pill").length, 5);
     assert.equal(view.contentEl.all("cpa-ring-num").length, 1);
     const total = view.contentEl.all("cpa-card").length;

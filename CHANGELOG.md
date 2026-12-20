@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1
+
+### Fixed
+- **Zero-noise ZotFlow absence check (`src/main.js`):** Checks `window.indexedDB.databases()` before opening `zotflow-dev` so vaults without ZotFlow skip ZotFlow lookup immediately without triggering an IndexedDB `AbortError` (retaining `onupgradeneeded` abort as fallback).
+- **Stale `itemKey` fallback in ZotFlow lookup (`src/main.js`):** `zotflowCandidateAttachments()` now falls back to citekey / author+year matching when a frontmatter `zotero-key` or `zotero://` key has no cached attachments in ZotFlow.
+- **Popout-window DOM safety (`src/main.js`):** `AuditView.ring()` and `getCpaUiTheme()` now prefer `ownerDocument` instead of ambient globals.
+
+### Added
+- **Sidebar `Audit folder` button (`src/main.js`):** Added a 1-click **Audit folder** toolbar button alongside **Audit note** in the audit sidebar.
+- **Documentation & visuals (`README.md`, `docs/audit-sidebar.svg`, `docs/source-pipeline.svg`):** Refreshed the sidebar preview to match the v1.1 UI (amber shield bento logo, `Audit folder` button, source provenance labels, missing-locator counts), added a pure-vector 5-tier resolution cascade & privacy architecture diagram, and explicitly documented that ZotFlow and Zotero are 100% optional.
+
 ## 1.1.0
 
 ### Fixed

@@ -2,6 +2,8 @@
 
 Audit academic drafts and synthesis notes in Obsidian for **verbatim quote accuracy**, **page-locator integrity**, **reference-list completeness**, and **retracted-source safety**.
 
+> **Zero hard dependencies · 100% offline by default:** Works completely standalone with **PDFs in your vault** and/or **Markdown literature notes** on Desktop and Mobile. **Zotero 7** and **ZotFlow** integrations are **100% optional** — if neither is installed, they are skipped silently with zero errors or configuration needed.
+
 ![Provenance audit sidebar](docs/audit-sidebar.svg)
 
 ## What it checks
@@ -34,13 +36,17 @@ Frontmatter, code blocks, comments, HTML tags, and the References section (headi
 
 ## Where quote text comes from
 
-For each cited work the plugin checks frontmatter in your literature notes folder (`citationKey`, `zotero-key`, first creator, and year) to bridge citations to Zotero and ZotFlow, then tries these sources in order. It stops at the first full, paged source; if only unpaged or partial sources are found, it merges them:
+![Local-first 5-tier resolution cascade and opt-in retraction shield](docs/source-pipeline.svg)
 
-1. **PDFs in your vault** whose file name contains the author surname and year (or the citekey). Text is read with Obsidian's built-in PDF.js; printed page labels are used when at least half are non-empty and distinct, otherwise a constant header/footer offset is inferred when detected, and otherwise pages are marked unlabeled.
-2. **ZotFlow cached PDFs** from the local `zotflow-dev` IndexedDB `files` store (full printed-page verification without relying on Zotero's HTTP file redirect).
-3. **Zotero local API** at `http://localhost:23119` (Zotero 7 running on the same computer). Supports direct `zotero://open-pdf/.../<KEY>` lookup, citekey search (`qmode=everything`), and author+year search, trying `/file` first and falling back to `/fulltext` (labeled `Zotero full text (no page numbers)`).
-4. **Literature notes** (default folder `_Literature_Notes`) with structured page markers (`[p. 12]`, `[p. 12 | @citekey]`, `<!-- page: 12 -->`, `## Page 12`) **or** native ZotFlow `<span data-annotation="...">` highlight blocks. HTML tags (`<b>`, `<i>`, `<br>`) and Markdown emphasis are stripped before matching.
-5. **ZotFlow annotations** streamed via cursor from the local `zotflow-dev` database (`record.raw.data`, skipping trashed items; highlights cover only part of a paper, so misses are marked *partial*).
+**ZotFlow and Zotero are strictly optional.** If you only keep PDFs or Markdown literature notes in your vault, Citation Provenance Auditor runs out of the box with zero companion plugins.
+
+For each cited work the plugin optionally checks frontmatter in your literature notes folder (`citationKey`, `zotero-key`, first creator, and year) to enrich Zotero/ZotFlow lookups, then tries enabled sources in order. It stops at the first full, paged source; if only unpaged or partial sources are found, it merges them:
+
+1. **PDFs in your vault (standalone)** whose file name contains the author surname and year (or the citekey). Text is read with Obsidian's built-in PDF.js; printed page labels are used when at least half are non-empty and distinct, otherwise a constant header/footer offset is inferred when detected, and otherwise pages are marked unlabeled.
+2. **ZotFlow cached PDFs (optional)** from the local `zotflow-dev` IndexedDB `files` store (full printed-page verification without relying on Zotero's HTTP file redirect). Skipped silently if ZotFlow is not installed.
+3. **Zotero local API (optional)** at `http://localhost:23119` (Zotero 7 running on the same computer). Supports direct `zotero://open-pdf/.../<KEY>` lookup, citekey search (`qmode=everything`), and author+year search, trying `/file` first and falling back to `/fulltext` (labeled `Zotero full text (no page numbers)`). Skipped quietly if Zotero is not running.
+4. **Literature notes (standalone)** (default folder `_Literature_Notes`) with structured page markers (`[p. 12]`, `[p. 12 | @citekey]`, `<!-- page: 12 -->`, `## Page 12`) **or** highlight `<span data-annotation="...">` blocks. HTML tags (`<b>`, `<i>`, `<br>`) and Markdown emphasis are stripped before matching.
+5. **ZotFlow annotations (optional)** streamed via cursor from the local `zotflow-dev` database (`record.raw.data`, skipping trashed items; highlights cover only part of a paper, so misses are marked *partial*). Skipped silently if ZotFlow is not installed.
 
 When a source has no printed page numbers (and none can be inferred from headers/footers), the plugin reports *Text verified; page not checked* with the PDF page index and never raises a false wrong-page warning.
 
@@ -50,11 +56,20 @@ Parsed sources are kept in a 24-entry LRU cache during your session; run **Clear
 
 ## Workflow
 
-1. Open a draft and run **Audit current note** (ribbon shield icon, command palette, or right-click any note/folder in File Explorer → **Audit folder for citation provenance**). The sidebar opens with the score ring and finding cards.
+1. Open a draft and run **Audit note** or **Audit folder** (ribbon shield icon, sidebar toolbar buttons, command palette, or right-click any note/folder in File Explorer). The sidebar opens with the score ring, source labels, and finding cards.
 2. Use the filter pills (`All`, `Unverified`, `Page Mismatch`, `Retractions`, `Missing Refs`). Click a card to select the quote's lines in the editor.
 3. Fix the draft, then audit again. Line numbers refer to the note as it was when audited.
 4. Optional: run **Check retractions, errata and preprint upgrades**. A dialog lists what will be sent; confirm to continue.
 5. Export an **Academic Integrity & Provenance Audit Certificate** as `.md` or `.csv` (saved to `Provenance Audits/` by default). CSV columns are `category,status,line,citation,claimed_page,found_page,text,detail,file,source`; Markdown adds a `File` column and per-file score table for folder audits.
+
+### Commands
+- **Audit current note**
+- **Audit active note's folder**
+- **Check retractions, errata and preprint upgrades (network)**
+- **Open audit sidebar**
+- **Export audit certificate (markdown)**
+- **Export audit certificate (CSV)**
+- **Clear cached source text**
 
 A synthetic example is in [docs/demo-draft.md](docs/demo-draft.md).
 

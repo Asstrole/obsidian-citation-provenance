@@ -1617,8 +1617,9 @@ var core = require_provenance_core();
 var { ItemView, Modal, Notice, Setting, PluginSettingTab, MarkdownView, TFile, TFolder, normalizePath, requestUrl, loadPdfJs, setIcon } = obsidian;
 var VIEW_TYPE = "citation-provenance-audit";
 var SVG_NS = "http://www.w3.org/2000/svg";
-function getCpaUiTheme() {
-  return typeof document !== "undefined" && document.body && document.body.classList.contains("theme-light") ? "light" : "dark";
+function getCpaUiTheme(doc) {
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  return d && d.body && d.body.classList.contains("theme-light") ? "light" : "dark";
 }
 function appendSafeLogoSvg(host, svgMarkup) {
   if (!host || !svgMarkup || typeof DOMParser !== "function") return;
@@ -1690,7 +1691,19 @@ async function requestFn({ url, method, headers }) {
     }
   };
 }
-function scanZotflowLightweight() {
+async function zotflowDatabaseMayExist() {
+  if (typeof window === "undefined" || !window.indexedDB) return false;
+  if (typeof window.indexedDB.databases === "function") {
+    try {
+      const list = await window.indexedDB.databases();
+      if (Array.isArray(list)) return list.some((d) => d && d.name === "zotflow-dev");
+    } catch {
+    }
+  }
+  return true;
+}
+async function scanZotflowLightweight() {
+  if (!await zotflowDatabaseMayExist()) return null;
   return new Promise((resolve) => {
     let req;
     try {
@@ -1773,12 +1786,10 @@ function scanZotflowLightweight() {
     };
   });
 }
-function readZotflowFile(libraryID, attKey) {
+async function readZotflowFile(libraryID, attKey) {
+  if (libraryID == null || !attKey) return null;
+  if (!await zotflowDatabaseMayExist()) return null;
   return new Promise((resolve) => {
-    if (!window.indexedDB || libraryID == null || !attKey) {
-      resolve(null);
-      return;
-    }
     let req;
     try {
       req = window.indexedDB.open("zotflow-dev");
@@ -2083,13 +2094,13 @@ var SourceResolver = class {
       if (directAtt) {
         add(directAtt);
         topKey = directAtt.parentItem || null;
-      } else {
+      } else if (idx.attachmentsByParent.has(cit.itemKey)) {
         topKey = cit.itemKey;
       }
     }
     if (!topKey) {
       const hit = core.matchZoteroItem(idx.tops, cit);
-      topKey = hit ? hit.key : null;
+      topKey = hit ? hit.key : cit.itemKey || null;
     }
     if (topKey) {
       for (const att of idx.attachmentsByParent.get(topKey) || []) add(att);
@@ -2389,10 +2400,11 @@ var AuditView = class extends ItemView {
     root.addClass("cpa-view");
     const brand = root.createDiv({ cls: "cpa-brand-row" });
     const logoHost = brand.createDiv({ cls: "cpa-logo-graphic" });
-    appendSafeLogoSvg(logoHost, renderProvenanceLogoBentoSVG(getCpaUiTheme()));
+    appendSafeLogoSvg(logoHost, renderProvenanceLogoBentoSVG(getCpaUiTheme(root.ownerDocument)));
     brand.createEl("h2", { cls: "cpa-brand-title", text: "Citation Provenance Auditor" });
     const bar = root.createDiv({ cls: "cpa-actions" });
     this.button(bar, "refresh-cw", "Audit note", () => this.plugin.runAudit());
+    this.button(bar, "folder-search", "Audit folder", () => this.plugin.runFolderAudit());
     this.button(bar, "shield-alert", "Check retractions", () => this.plugin.runShield());
     this.button(bar, "file-text", "Certificate (.md)", () => this.plugin.exportCertificate("md"));
     this.button(bar, "table", "Certificate (.csv)", () => this.plugin.exportCertificate("csv"));
@@ -2443,11 +2455,12 @@ var AuditView = class extends ItemView {
     b.addEventListener("click", fn);
   }
   ring(parent, score) {
+    const doc = parent.ownerDocument || activeDocument;
     const wrap = parent.createDiv({ cls: "cpa-ring" });
-    const svg = activeDocument.createElementNS(SVG_NS, "svg");
+    const svg = doc.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 44 44");
     const mk = (cls, extra) => {
-      const c = activeDocument.createElementNS(SVG_NS, "circle");
+      const c = doc.createElementNS(SVG_NS, "circle");
       c.setAttribute("cx", "22");
       c.setAttribute("cy", "22");
       c.setAttribute("r", "18");
@@ -2495,7 +2508,7 @@ var ProvenanceSettingTab = class extends PluginSettingTab {
     containerEl.empty();
     const brand = containerEl.createDiv({ cls: "cpa-brand-row cpa-settings-brand" });
     const logoHost = brand.createDiv({ cls: "cpa-logo-graphic" });
-    appendSafeLogoSvg(logoHost, renderProvenanceLogoBentoSVG(getCpaUiTheme()));
+    appendSafeLogoSvg(logoHost, renderProvenanceLogoBentoSVG(getCpaUiTheme(containerEl.ownerDocument)));
     brand.createEl("h2", { cls: "cpa-brand-title", text: "Citation Provenance Auditor" });
     const s = this.plugin.settings;
     const save = () => this.plugin.saveSettings();

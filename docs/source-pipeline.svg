@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" width="920" height="390" role="img" aria-labelledby="cpa-pipe-title cpa-pipe-desc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="cpa-pipe-title">Citation Provenance Auditor — Local-First Resolution Pipeline &amp; Opt-In Retraction Shield</title>
+  <desc id="cpa-pipe-desc">Architecture diagram showing that Citation Provenance Auditor requires zero external companion plugins: drafts resolve locally through a 5-tier cascade (Vault PDFs, optional ZotFlow cached PDFs, optional Zotero 7 local API, Literature Notes, and optional ZotFlow highlights) with a 24-entry LRU cache, while Crossref and OpenAlex retraction checks run strictly on demand with DOI-only confirmation.</desc>
+
+  <!-- Outer Frame -->
+  <rect width="920" height="390" rx="14" fill="#12151e" stroke="#2c3448" stroke-width="1.2"/>
+
+  <!-- Header -->
+  <text x="24" y="34" font-size="16" font-weight="700" fill="#f8fafc">Local-First Provenance Pipeline</text>
+  <rect x="272" y="17" width="166" height="22" rx="11" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.5"/>
+  <text x="355" y="31.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6ee7b7">100% OFFLINE BY DEFAULT</text>
+  <rect x="448" y="17" width="196" height="22" rx="11" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <text x="546" y="31.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#7dd3fc">ZERO REQUIRED COMPANIONS</text>
+
+  <!-- Left Panel: 5-Tier Source Cascade -->
+  <g transform="translate(24, 54)">
+    <rect width="540" height="312" rx="11" fill="#181c28" stroke="#2d364d"/>
+    <text x="16" y="25" font-size="12" font-weight="700" fill="#e2e8f0">Quote &amp; Page Resolution Cascade</text>
+    <text x="524" y="25" text-anchor="end" font-size="10" fill="#94a3b8">Stops at 1st full, paged hit · Merges partial hits</text>
+
+    <!-- Tier 1: Vault PDFs -->
+    <g transform="translate(14, 38)">
+      <rect width="512" height="44" rx="8" fill="#1f2536" stroke="#10b981" stroke-opacity="0.55"/>
+      <rect x="10" y="11" width="22" height="22" rx="6" fill="#10b981" fill-opacity="0.2"/>
+      <text x="21" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#34d399">1</text>
+      <text x="42" y="20" font-size="12" font-weight="700" fill="#f1f5f9">Vault PDFs (Built-in PDF.js)</text>
+      <text x="42" y="35" font-size="10" fill="#94a3b8">Printed page labels or header/footer offset inference · Desktop &amp; Mobile</text>
+      <rect x="420" y="12" width="80" height="19" rx="9.5" fill="#10b981" fill-opacity="0.16" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="460" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6ee7b7">STANDALONE</text>
+    </g>
+
+    <!-- Tier 2: ZotFlow Cached PDFs -->
+    <g transform="translate(14, 90)">
+      <rect width="512" height="44" rx="8" fill="#1f2536" stroke="#3b455e"/>
+      <rect x="10" y="11" width="22" height="22" rx="6" fill="#64748b" fill-opacity="0.22"/>
+      <text x="21" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#cbd5e1">2</text>
+      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">ZotFlow Cached PDFs (Local IndexedDB)</text>
+      <text x="42" y="35" font-size="10" fill="#94a3b8">Full printed-page PDF check when ZotFlow is installed · Skipped silently if absent</text>
+      <rect x="430" y="12" width="70" height="19" rx="9.5" fill="#64748b" fill-opacity="0.2" stroke="#64748b" stroke-opacity="0.5"/>
+      <text x="465" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#cbd5e1">OPTIONAL</text>
+    </g>
+
+    <!-- Tier 3: Zotero 7 Local API -->
+    <g transform="translate(14, 142)">
+      <rect width="512" height="44" rx="8" fill="#1f2536" stroke="#3b455e"/>
+      <rect x="10" y="11" width="22" height="22" rx="6" fill="#64748b" fill-opacity="0.22"/>
+      <text x="21" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#cbd5e1">3</text>
+      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Zotero 7 Local API (localhost:23119)</text>
+      <text x="42" y="35" font-size="10" fill="#94a3b8">Direct itemKey, citekey, or author+year lookup (/file → /fulltext) · Never leaves PC</text>
+      <rect x="430" y="12" width="70" height="19" rx="9.5" fill="#64748b" fill-opacity="0.2" stroke="#64748b" stroke-opacity="0.5"/>
+      <text x="465" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#cbd5e1">OPTIONAL</text>
+    </g>
+
+    <!-- Tier 4: Literature Notes -->
+    <g transform="translate(14, 194)">
+      <rect width="512" height="44" rx="8" fill="#1f2536" stroke="#10b981" stroke-opacity="0.55"/>
+      <rect x="10" y="11" width="22" height="22" rx="6" fill="#10b981" fill-opacity="0.2"/>
+      <text x="21" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#34d399">4</text>
+      <text x="42" y="20" font-size="12" font-weight="700" fill="#f1f5f9">Markdown Literature Notes (_Literature_Notes)</text>
+      <text x="42" y="35" font-size="10" fill="#94a3b8">[p. 12], &lt;!-- page: 12 --&gt;, ## Page 12, or highlight spans · Desktop &amp; Mobile</text>
+      <rect x="420" y="12" width="80" height="19" rx="9.5" fill="#10b981" fill-opacity="0.16" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="460" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6ee7b7">STANDALONE</text>
+    </g>
+
+    <!-- Tier 5: ZotFlow Annotations -->
+    <g transform="translate(14, 246)">
+      <rect width="512" height="44" rx="8" fill="#1f2536" stroke="#3b455e"/>
+      <rect x="10" y="11" width="22" height="22" rx="6" fill="#64748b" fill-opacity="0.22"/>
+      <text x="21" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#cbd5e1">5</text>
+      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">ZotFlow Highlight Stream (Cursor Fallback)</text>
+      <text x="42" y="35" font-size="10" fill="#94a3b8">Low-RAM cursor scan skipping trashed items · Misses clearly marked partial</text>
+      <rect x="430" y="12" width="70" height="19" rx="9.5" fill="#64748b" fill-opacity="0.2" stroke="#64748b" stroke-opacity="0.5"/>
+      <text x="465" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#cbd5e1">OPTIONAL</text>
+    </g>
+
+    <text x="16" y="303" font-size="9.8" fill="#64748b">24-entry session LRU cache · PDF.js doc.destroy() teardown · Unpaged PDFs never trigger false wrong-page alerts</text>
+  </g>
+
+  <!-- Right Column: Opt-In Shield + Certificates -->
+  <g transform="translate(580, 54)">
+    <!-- Box 1: Retraction Shield -->
+    <rect width="316" height="148" rx="11" fill="#181c28" stroke="#f59e0b" stroke-opacity="0.55"/>
+    <rect x="14" y="14" width="112" height="20" rx="10" fill="#f59e0b" fill-opacity="0.16" stroke="#f59e0b" stroke-opacity="0.5"/>
+    <text x="70" y="27.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fcd34d">OPT-IN NETWORK</text>
+    <text x="14" y="54" font-size="13" font-weight="700" fill="#f8fafc">Retraction &amp; Preprint Shield</text>
+    <text x="14" y="74" font-size="10.5" fill="#cbd5e1">• Only runs when you click Check retractions</text>
+    <text x="14" y="92" font-size="10.5" fill="#cbd5e1">• Confirmation modal before any request</text>
+    <text x="14" y="110" font-size="10.5" fill="#cbd5e1">• Sends DOIs only to Crossref &amp; OpenAlex</text>
+    <text x="14" y="128" font-size="10.5" fill="#6ee7b7">• Draft prose &amp; notes never leave your device</text>
+
+    <!-- Box 2: Certificates & Folder Audits -->
+    <g transform="translate(0, 164)">
+      <rect width="316" height="148" rx="11" fill="#181c28" stroke="#8b5cf6" stroke-opacity="0.55"/>
+      <rect x="14" y="14" width="128" height="20" rx="10" fill="#8b5cf6" fill-opacity="0.16" stroke="#8b5cf6" stroke-opacity="0.55"/>
+      <text x="78" y="27.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ddd6fe">AUDIT CERTIFICATES</text>
+      <text x="14" y="54" font-size="13" font-weight="700" fill="#f8fafc">Note &amp; Folder Deliverables</text>
+      <text x="14" y="74" font-size="10.5" fill="#cbd5e1">• Single note or multi-file folder scoring</text>
+      <text x="14" y="92" font-size="10.5" fill="#cbd5e1">• Markdown (.md) per-file table + findings</text>
+      <text x="14" y="110" font-size="10.5" fill="#cbd5e1">• Formula-safe CSV (.csv) with file &amp; source</text>
+      <text x="14" y="128" font-size="10.5" fill="#94a3b8">• Click any card to jump directly to exact line</text>
+    </g>
+  </g>
+</svg>

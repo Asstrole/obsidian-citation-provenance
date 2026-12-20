@@ -1,72 +1,146 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 620" width="400" height="620" role="img" aria-labelledby="t d">
-  <title id="t">Provenance audit sidebar preview</title>
-  <desc id="d">Sidebar with a score ring, filter pills, and finding cards for a wrong page, an unverified quote, a retracted source and a missing reference.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 720" width="460" height="720" role="img" aria-labelledby="cpa-sb-title cpa-sb-desc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="cpa-sb-title">Citation Provenance Auditor v1.1.1 — Sidebar Preview</title>
+  <desc id="cpa-sb-desc">Obsidian right sidebar showing the Citation Provenance Auditor brand bento header, 5 action buttons including Audit note and Audit folder, score ring (72) with missing-locator summary, filter pills, and finding cards with source labels for wrong page, punctuation variance diff, unverified quote, retracted DOI, and missing reference.</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b3566"/><stop offset="1" stop-color="#1d4e5f"/></linearGradient>
-    <style>
-      text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: #e8e8f0; }
-      .m { fill: #aab0c4; font-size: 11px; }
-      .s { font-size: 12px; font-weight: 600; }
-      .q { font-size: 11px; font-style: italic; fill: #b9bfd3; }
-    </style>
+    <linearGradient id="cpa-hub" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
   </defs>
-  <rect width="400" height="620" rx="16" fill="url(#bg)"/>
-  <rect x="14" y="14" width="372" height="592" rx="14" fill="#ffffff" fill-opacity="0.10" stroke="#ffffff" stroke-opacity="0.25"/>
 
-  <g transform="translate(28 28)">
-    <rect width="74" height="24" rx="8" fill="#fff" fill-opacity="0.12"/><text x="10" y="16" class="m">Audit note</text>
-    <rect x="80" width="106" height="24" rx="8" fill="#fff" fill-opacity="0.12"/><text x="90" y="16" class="m">Check retractions</text>
-    <rect x="192" width="100" height="24" rx="8" fill="#fff" fill-opacity="0.12"/><text x="202" y="16" class="m">Certificate .md</text>
-    <rect x="298" width="46" height="24" rx="8" fill="#fff" fill-opacity="0.12"/><text x="310" y="16" class="m">.csv</text>
-  </g>
+  <!-- Outer Sidebar Frame -->
+  <rect width="460" height="720" rx="14" fill="#16181f" stroke="#2c3345" stroke-width="1.2"/>
 
-  <g transform="translate(28 68)">
-    <rect width="344" height="92" rx="12" fill="#fff" fill-opacity="0.08" stroke="#fff" stroke-opacity="0.18"/>
-    <g transform="translate(46 46)">
-      <circle r="28" fill="none" stroke="#fff" stroke-opacity="0.2" stroke-width="6"/>
-      <circle r="28" fill="none" stroke="#f0a14a" stroke-width="6" stroke-linecap="round" stroke-dasharray="127 176" transform="rotate(-90)"/>
-      <text text-anchor="middle" y="6" font-size="18" font-weight="700">72</text>
+  <!-- Brand Header Row (Suite-Consistent 1.1.1 Logo Bento) -->
+  <g transform="translate(18, 16)">
+    <g transform="scale(0.8)">
+      <rect x="0.5" y="0.5" width="75" height="45" rx="10" fill="#0b101b" stroke="#24324a" stroke-width="1.2"/>
+      <rect x="5" y="5" width="28" height="36" rx="7" fill="url(#cpa-hub)"/>
+      <path d="M19 11.5 L27 14.8 V21.5 C27 26.8 23.6 30.8 19 32.8 C14.4 30.8 11 26.8 11 21.5 V14.8 Z" fill="#ffffff" fill-opacity="0.24" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M15.6 22.2 L18 24.7 L22.8 19.6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M33 15.5 C36.5 15.5 36.5 11.5 40 11.5 M33 23 L40 23 M33 30.5 C36.5 30.5 36.5 34.5 40 34.5" fill="none" stroke="#fbbf24" stroke-width="1.25" stroke-linecap="round" opacity="0.85"/>
+      <circle cx="36.2" cy="23" r="1.4" fill="#fbbf24"/>
+      <rect x="40" y="5" width="31" height="10.5" rx="3.5" fill="#111827" stroke="#34d399" stroke-opacity="0.6"/>
+      <rect x="43.5" y="9" width="17" height="2.6" rx="1.3" fill="#94a3b8" opacity="0.75"/>
+      <circle cx="65.8" cy="10.25" r="2.2" fill="#34d399"/>
+      <rect x="40" y="17.75" width="31" height="10.5" rx="3.5" fill="#111827" stroke="#f59e0b" stroke-opacity="0.6"/>
+      <rect x="43.5" y="21.75" width="14" height="2.6" rx="1.3" fill="#94a3b8" opacity="0.75"/>
+      <circle cx="65.8" cy="23" r="2.2" fill="#f59e0b"/>
+      <rect x="40" y="30.5" width="31" height="10.5" rx="3.5" fill="#111827" stroke="#38bdf8" stroke-opacity="0.6"/>
+      <rect x="43.5" y="34.5" width="11" height="2.6" rx="1.3" fill="#38bdf8" opacity="0.9"/>
+      <circle cx="65.8" cy="35.75" r="2.2" fill="#34d399"/>
     </g>
-    <text x="96" y="30" class="s">Draft.md</text>
-    <text x="96" y="50" class="m">3 exact, 1 variance, 1 wrong page, 1 unverified</text>
-    <text x="96" y="66" class="m">1 missing ref, 1 orphan, 0 sources unavailable</text>
-    <text x="96" y="82" class="m">Retraction check run: 1 retracted</text>
+    <text x="72" y="24" font-size="16" font-weight="700" fill="#f1f5f9">Citation Provenance Auditor</text>
   </g>
 
-  <g transform="translate(28 176)">
-    <rect width="40" height="20" rx="10" fill="#7c6cf0"/><text x="12" y="14" font-size="11">All</text>
-    <rect x="46" width="92" height="20" rx="10" fill="none" stroke="#fff" stroke-opacity="0.35"/><text x="56" y="14" class="m">Unverified (1)</text>
-    <rect x="144" width="106" height="20" rx="10" fill="none" stroke="#fff" stroke-opacity="0.35"/><text x="154" y="14" class="m">Page Mismatch (1)</text>
-    <rect x="256" width="92" height="20" rx="10" fill="none" stroke="#fff" stroke-opacity="0.35"/><text x="266" y="14" class="m">Retractions (1)</text>
-    <rect x="0" y="26" width="104" height="20" rx="10" fill="none" stroke="#fff" stroke-opacity="0.35"/><text x="10" y="40" class="m">Missing Refs (2)</text>
+  <!-- 5-Button Action Toolbar -->
+  <g transform="translate(18, 64)">
+    <rect x="0" y="0" width="76" height="26" rx="6" fill="#232836" stroke="#3a4257"/>
+    <text x="38" y="16.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e2e8f0">↻ Audit note</text>
+
+    <rect x="82" y="0" width="84" height="26" rx="6" fill="#232836" stroke="#3a4257"/>
+    <path d="M92 9.5 h4.2 l1.3 1.5 h5.5 v6.5 h-11 z" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round"/>
+    <text x="108" y="16.5" font-size="10.5" font-weight="600" fill="#e2e8f0">Audit folder</text>
+
+    <rect x="172" y="0" width="114" height="26" rx="6" fill="#232836" stroke="#3a4257"/>
+    <path d="M185 8.3 L189.5 10 V13.6 C189.5 16.4 187.6 18.4 185 19.3 C182.4 18.4 180.5 16.4 180.5 13.6 V10 Z" fill="none" stroke="#fbbf24" stroke-width="1.2" stroke-linejoin="round"/>
+    <text x="195" y="16.5" font-size="10.5" font-weight="600" fill="#e2e8f0">Check retractions</text>
+
+    <rect x="292" y="0" width="84" height="26" rx="6" fill="#232836" stroke="#3a4257"/>
+    <text x="334" y="16.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e2e8f0">Cert (.md)</text>
+
+    <rect x="382" y="0" width="42" height="26" rx="6" fill="#232836" stroke="#3a4257"/>
+    <text x="403" y="16.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#e2e8f0">.csv</text>
   </g>
 
-  <g transform="translate(28 232)">
-    <rect width="344" height="82" rx="10" fill="#fff" fill-opacity="0.08"/><rect width="5" height="82" rx="2" fill="#e8613c"/>
-    <circle cx="22" cy="20" r="6" fill="#f08a2c"/><text x="36" y="24" class="s">Wrong Page Number</text><text x="318" y="24" class="m">L12</text>
-    <text x="22" y="42" font-size="11" fill="#8fb4ff">Smith &amp; Jones, 2019</text>
-    <text x="22" y="58" class="q">"Models of provenance must remain auditable..."</text>
-    <text x="22" y="74" font-size="11">Cited p. 14; found on p. 13</text>
+  <!-- Summary Score Ring Card -->
+  <g transform="translate(18, 102)">
+    <rect width="424" height="88" rx="10" fill="#1e222e" stroke="#333a4e"/>
+    <g transform="translate(46, 44)">
+      <circle r="27" fill="none" stroke="#2f3649" stroke-width="5.5"/>
+      <circle r="27" fill="none" stroke="#f59e0b" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="122 170" transform="rotate(-90)"/>
+      <text text-anchor="middle" y="6" font-size="17" font-weight="700" fill="#f8fafc">72</text>
+    </g>
+    <text x="90" y="25" font-size="13" font-weight="700" fill="#f1f5f9">Chapter_2_Draft.md</text>
+    <text x="90" y="44" font-size="10.8" fill="#94a3b8">2 exact, 1 variance, 1 wrong page, 1 unverified</text>
+    <text x="90" y="60" font-size="10.8" fill="#94a3b8">1 missing ref, 1 orphan, 0 unavailable, 1 without page #</text>
+    <text x="90" y="76" font-size="10.5" fill="#fbbf24">Retraction shield: 1 retracted · 0 errata · 0 preprint upgrades</text>
   </g>
-  <g transform="translate(28 322)">
-    <rect width="344" height="82" rx="10" fill="#fff" fill-opacity="0.08"/><rect width="5" height="82" rx="2" fill="#e04b4b"/>
-    <circle cx="22" cy="20" r="6" fill="#e04b4b"/><text x="36" y="24" class="s">Unverified Quote</text><text x="318" y="24" class="m">L14</text>
-    <text x="22" y="42" font-size="11" fill="#8fb4ff">Smith &amp; Jones, 2019</text>
-    <text x="22" y="58" class="q">"the proportion of unverified claims fell sharply..."</text>
-    <text x="22" y="74" font-size="11">not found</text>
+
+  <!-- Filter Pills -->
+  <g transform="translate(18, 202)">
+    <rect x="0" y="0" width="52" height="22" rx="11" fill="#7c3aed"/>
+    <text x="26" y="14.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#ffffff">All (7)</text>
+
+    <rect x="58" y="0" width="88" height="22" rx="11" fill="none" stroke="#3c4459"/>
+    <text x="102" y="14.5" text-anchor="middle" font-size="10.5" fill="#cbd5e1">Unverified (1)</text>
+
+    <rect x="152" y="0" width="110" height="22" rx="11" fill="none" stroke="#3c4459"/>
+    <text x="207" y="14.5" text-anchor="middle" font-size="10.5" fill="#cbd5e1">Page Mismatch (1)</text>
+
+    <rect x="268" y="0" width="90" height="22" rx="11" fill="none" stroke="#3c4459"/>
+    <text x="313" y="14.5" text-anchor="middle" font-size="10.5" fill="#cbd5e1">Retractions (1)</text>
+
+    <rect x="0" y="28" width="104" height="22" rx="11" fill="none" stroke="#3c4459"/>
+    <text x="52" y="42.5" text-anchor="middle" font-size="10.5" fill="#cbd5e1">Missing Refs (2)</text>
   </g>
-  <g transform="translate(28 412)">
-    <rect width="344" height="82" rx="10" fill="#fff" fill-opacity="0.08"/><rect width="5" height="82" rx="2" fill="#e04b4b"/>
-    <circle cx="22" cy="20" r="6" fill="#c0222b"/><text x="36" y="24" class="s">Retracted</text><text x="318" y="24" class="m">L22</text>
-    <text x="22" y="42" font-size="11" fill="#8fb4ff">10.9999/retracted.1</text>
-    <text x="22" y="58" class="q">A fabricated finding</text>
-    <text x="22" y="74" font-size="11">Notice 10.9999/notice.1 (2023-04-09)</text>
+
+  <!-- Card 1: Wrong Page Number -->
+  <g transform="translate(18, 264)">
+    <rect width="424" height="82" rx="8" fill="#1d212c" stroke="#2f3649"/>
+    <rect width="4.5" height="82" rx="2" fill="#f97316"/>
+    <circle cx="20" cy="18" r="5" fill="#f97316"/>
+    <text x="32" y="22" font-size="12" font-weight="700" fill="#f1f5f9">Wrong Page Number</text>
+    <text x="410" y="22" text-anchor="end" font-size="10.5" fill="#64748b">L12</text>
+    <text x="16" y="38" font-size="10.8" font-weight="600" fill="#60a5fa">Smith &amp; Jones, 2019 (p. 14)</text>
+    <text x="16" y="52" font-size="10" fill="#94a3b8">Vault PDF: Papers/Smith_Jones_2019.pdf</text>
+    <text x="16" y="69" font-size="10.8" fill="#fdba74">Cited p. 14; found on p. 13</text>
   </g>
-  <g transform="translate(28 502)">
-    <rect width="344" height="82" rx="10" fill="#fff" fill-opacity="0.08"/><rect width="5" height="82" rx="2" fill="#a56be0"/>
-    <circle cx="22" cy="20" r="6" fill="#a56be0"/><text x="36" y="24" class="s">Cited but Missing from References</text><text x="318" y="24" class="m">L16</text>
-    <text x="22" y="42" font-size="11" fill="#8fb4ff">Okafor, 2020</text>
-    <text x="22" y="58" class="q">Okafor (2020)</text>
-    <text x="22" y="74" font-size="11">1 in-text occurrence(s)</text>
+
+  <!-- Card 2: Minor Punctuation/Case Variance -->
+  <g transform="translate(18, 354)">
+    <rect width="424" height="82" rx="8" fill="#1d212c" stroke="#2f3649"/>
+    <rect width="4.5" height="82" rx="2" fill="#eab308"/>
+    <circle cx="20" cy="18" r="5" fill="#eab308"/>
+    <text x="32" y="22" font-size="12" font-weight="700" fill="#f1f5f9">Minor Punctuation / Case Variance</text>
+    <text x="410" y="22" text-anchor="end" font-size="10.5" fill="#64748b">L18</text>
+    <text x="16" y="38" font-size="10.8" font-weight="600" fill="#60a5fa">Rivera, 2021 (p. 7)</text>
+    <text x="16" y="52" font-size="10" fill="#94a3b8">Literature note: _Literature_Notes/Rivera 2021.md</text>
+    <text x="16" y="69" font-size="10.5" fill="#fde047">slow [-first order-]{+, first-order+} drift in measured attitudes</text>
+  </g>
+
+  <!-- Card 3: Unverified Quote -->
+  <g transform="translate(18, 444)">
+    <rect width="424" height="82" rx="8" fill="#1d212c" stroke="#2f3649"/>
+    <rect width="4.5" height="82" rx="2" fill="#ef4444"/>
+    <circle cx="20" cy="18" r="5" fill="#ef4444"/>
+    <text x="32" y="22" font-size="12" font-weight="700" fill="#f1f5f9">Unverified Quote</text>
+    <text x="410" y="22" text-anchor="end" font-size="10.5" fill="#64748b">L24</text>
+    <text x="16" y="38" font-size="10.8" font-weight="600" fill="#60a5fa">Smith &amp; Jones, 2019</text>
+    <text x="16" y="52" font-size="10" fill="#94a3b8">Vault PDF: Papers/Smith_Jones_2019.pdf</text>
+    <text x="16" y="69" font-size="10.5" fill="#fca5a5">Not found · No page number cited (APA requires one)</text>
+  </g>
+
+  <!-- Card 4: Retracted Source -->
+  <g transform="translate(18, 534)">
+    <rect width="424" height="82" rx="8" fill="#1d212c" stroke="#2f3649"/>
+    <rect width="4.5" height="82" rx="2" fill="#dc2626"/>
+    <circle cx="20" cy="18" r="5" fill="#dc2626"/>
+    <text x="32" y="22" font-size="12" font-weight="700" fill="#f1f5f9">Retracted Source</text>
+    <text x="410" y="22" text-anchor="end" font-size="10.5" fill="#64748b">L42</text>
+    <text x="16" y="38" font-size="10.8" font-weight="600" fill="#60a5fa">10.9999/retracted.1</text>
+    <text x="16" y="54" font-size="10.5" font-style="italic" fill="#cbd5e1">Archival trust in longitudinal cohorts</text>
+    <text x="16" y="70" font-size="10.5" fill="#fca5a5">Crossref + OpenAlex · Notice 10.9999/notice.1 (2023-04-09)</text>
+  </g>
+
+  <!-- Card 5: Missing Reference -->
+  <g transform="translate(18, 624)">
+    <rect width="424" height="78" rx="8" fill="#1d212c" stroke="#2f3649"/>
+    <rect width="4.5" height="78" rx="2" fill="#a855f7"/>
+    <circle cx="20" cy="18" r="5" fill="#a855f7"/>
+    <text x="32" y="22" font-size="12" font-weight="700" fill="#f1f5f9">Cited but Missing from References</text>
+    <text x="410" y="22" text-anchor="end" font-size="10.5" fill="#64748b">L31</text>
+    <text x="16" y="40" font-size="10.8" font-weight="600" fill="#60a5fa">Okafor, 2020</text>
+    <text x="16" y="58" font-size="10.5" fill="#cbd5e1">1 in-text occurrence(s) — click card to jump to line in editor</text>
   </g>
 </svg>
