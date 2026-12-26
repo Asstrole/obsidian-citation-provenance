@@ -3083,7 +3083,7 @@ class DocxAuditPickerModal extends Modal {
     mountGuideQuestionIcon(helpBtn, 13);
     if (typeof obsidian.setTooltip === "function") obsidian.setTooltip(helpBtn, "Show or hide 3-step .docx / .odt Offline Provenance Audit Guide");
     const aaMark = head.querySelector(".cpa-aa-mark");
-    if (aaMark) head.insertBefore(helpBtn, aaMark);
+    if (aaMark && aaMark.parentNode) aaMark.parentNode.insertBefore(helpBtn, aaMark);
 
     const helpHost = box.createDiv({ cls: "cpa-modal-help-grid is-hidden" });
     for (const [k, t, b] of [

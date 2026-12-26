@@ -1944,13 +1944,21 @@ function collectFindings(audit, shield) {
 function filterFindings(rows, filterId) {
   const list = Array.isArray(rows) ? rows.filter((r) => r && typeof r === "object") : [];
   switch (filterId) {
+    case "verified":
+    case "exact":
+      return list.filter((r) => r.category === "verified" || r.status === "exact");
+    case "variance":
+      return list.filter((r) => r.category === "variance" || r.status === "variance");
     case "unverified":
       return list.filter((r) => r.category === "unverified");
     case "unverified-all":
       return list.filter((r) => r.category === "unverified" || r.category === "uncited");
+    case "unavailable":
+      return list.filter((r) => r.category === "unavailable" || r.status === "source-unavailable");
     case "page":
       return list.filter((r) => r.category === "page");
     case "locator":
+    case "nopage":
       return list.filter((r) => Boolean(r.missingLocator));
     case "page-or-locator":
       return list.filter((r) => r.category === "page" || Boolean(r.missingLocator));
@@ -1962,6 +1970,9 @@ function filterFindings(rows, filterId) {
       return list.filter((r) => r.category === "missing" || r.category === "orphan");
     case "missing-only":
       return list.filter((r) => r.category === "missing");
+    case "orphan":
+    case "orphans":
+      return list.filter((r) => r.category === "orphan" || r.status === "orphan-reference");
     default:
       return list;
   }
