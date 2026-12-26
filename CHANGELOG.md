@@ -1,5 +1,58 @@
 # Changelog
 
+## [1.7.0] - 2026-12-25
+
+- **Precision-Instrument UIX, Unified `--aa-uh-*` Headers, `Apps ▾` Floating Docks, Multi-Window Menu Guard & Capture Cart v2 (`2026-12-25` Public Beta):** Shipped recessed 2-Deck Command Bezel (with unclipped `256px` narrow-sidebar `.cpa-scan-grid` controls), Forensic Chronometer + 10-Segment Integrity Meter, interactive `4×2` 8-Lamp LED Annunciator (`Show All ×`), citation-anchored range/Chicago `⚡ Fix → p. Y` quick-fix, and fail-closed certificate IRB scrubbing; standardized single-source `--aa-uh-*` headers (`76×46` workspace/modal & `56×34` sidebar Bento graphics, micro `L0–L5` stage pills, `[BETA]` badge, `2px` `:focus-visible` rings, `@media (prefers-reduced-motion: reduce)`, and WCAG AA Light-Mode tokens), `0.00px` right-sidebar tab-switch geometry with accessible `<button>` `Apps ▾` / `Apps ▴` sticky ON/OFF floating companion toggles (`aria-pressed`, off-screen tab auto-hide, `z-index: 45`), proper Obsidian `--layer-modal`/`--layer-notice` overlay stacking (`54` Cart Drawer / `56` `👁️ 1:1` Lightbox), ref-counted multi-window Wayland/Electron right-click menu focus & tab-close dismissal guard, and Capture Cart v2 (`170+`-selector multi-window `body.ao-privacy-veil-active` zero-leak Privacy Veil, reactive ES6 `Proxy` cross-window `[🛒 N]` sync, `⚠️ Unredacted` guard + batch `✨ Smart Black-out (N)`, `⊞ 2-Col` Grid, `▲/▼` step reorder, breakout-neutralized reports, and fail-closed `8`-way `irb-shield-core.js` egress).
+- **Wave 2 & Step 10 Popout `hostDoc`, Settings Search & Touch Hardening (`Battery 02`):** Forwarded `hostDoc`/`sourceEl` through `ProvenanceQuickGuideModal` (eliminating ghost modal shells and cross-window jumps), stamped Obsidian `1.15.1+` `dataset.settingId` with ID-first lookup across all 16 settings, added unified `pointerdown`/keyboard `click` support to CM6 `AmbientTelemetryWidget` buttons, wrapped `.aa-cart-redactor-acts` Capture Cart toolbar cleanly, and synced shared Capture Cart 2.0 & Visual Studio Guide cores (`Public Beta`).
+- **Pre-Launch Provenance Scanner Hardening, Share Kit Cart Staging & Visual Studio Guide (`Battery 01`):** Added parenthetical `(@citekey, p. 14)` page-locator parsing plus math, particle-surname, non-NFD, and CJK citation scanner hardening in 3-way `provenance-core.js`, enforced ZIP-bomb DoS caps & wrong-file guards on `.docx`/`.odt` readers, wired 1-click `L4` `🎁 + Share Kit` audit certificate staging, and shipped the 5-tab `Citation Provenance` Dark/Light SVG Visual Studio Guide + Privacy Capture Cart 2.0 (`Public Beta`).
+- **Study Chronicle (`L0 → L5`) & Unified Sidebar UX**: Added end-to-end `Study Chronicle` running reporting, pinnable run memory, surgical sync-zone Overall & Single-Level (`Study L0.md`..`L5.md`) Markdown saves, read-only `Inspect` vs. `Make Active` rollback safety, `🟢/🟠/⚫` project status lights with Library Sentinel `auto/on/off` staleness watch, toggleable Cross-App Zotero ↔ Obsidian sync, default-ON per-vault Study Chronicle isolation in Vault Fleet Sync, bold Orb-violet `?` help icons, Stethoscope Suite Doctor icons, and narrow-sidebar wrapping headers.
+
+### Added
+- **Ambient CodeMirror 6 Citation Telemetry Gutter & Hover PDF Loupe:** Inline verified/warning/unverified citation pills with 1-click `Fix → p. X` quick-fix and direct Zotero Desk PDF Reader jumps.
+- **APA 7 §8.6 Secondary Citation Exclusion & Printed Journal Page Offset Inference:** Excludes primary works inside `(Original, Year, as cited in Secondary, Year)` from false Missing Reference alerts and automatically infers continuous printed journal pagination from headers/footers.
+- **Compact Single-Line Suite Bar, `L4 · AUDIT` Stage Pill & Purple `?` 3-Tab Guide:** Unified suite launcher alignment (including Library Sentinel emerald shield) and interactive pipeline navigation.
+- **Editor Performance, Ambient Telemetry Fixes & Light Mode Contrast:** Stopped full-document reparsing on CodeMirror 6 `viewportChanged` scroll events, fixed `refreshAmbientEditors()` (`StateEffect`) and split-view file path resolution (`editorInfoField`), cached vault PDF resolution, fixed modal/Settings brand clearance & Light Mode WCAG AA contrast (including reactive `L4 · AUDIT` pills), and added GitHub Actions CI.
+- **Hoisted Unicode Citation Scanners & Multi-Shape Source Adapters (`provenance-core.js`):** Hoisted hot-loop Unicode `RegExp` compilation, added `{ pages }` object support to `prepareSource`/`normalizePages`, `resolveSource` alias support in `auditDraft`/`auditFolderDrafts`, `computeIntegrityScore(audit)` object support, and `{ dateISO }` frontmatter summary normalization.
+
+
+## [1.6.0] - 2026-12-21
+
+- **Direct `.docx` & `.odt` Manuscript Provenance Auditing (`extractManuscriptFromDocxOrOdt`):** Pure-JS PKZIP (STORE + RFC-1951 DEFLATE) parser audits Word `.docx` manuscripts (both complex `<w:fldChar>` and `<w:fldSimple>` Zotero `CSL_CITATION` fields) and LibreOffice `.odt` `ReferenceMark` drafts directly without converting to Markdown first.
+- **`📍 No Page #` Filter Pill & Interactive `? Guide` Modal:** Dedicated missing-page-locator filter pill on direct quotes plus a 4-card 60-Second Provenance Guide modal (`ProvenanceQuickGuideModal`).
+- **Unified Compact Sidebar Card & `28×28` Dialog Corner Seal:** Matched `Atelier Organon`'s `56×34` Bento + `13.5px` title + inline `21×21` Suite Dock in the sidebar and added the `28×28` top-right corner emblem badge across all modals and Settings.
+
+## 1.5.2
+
+- **Fix Obsidian 1.15+ Blank Settings Tab (`src/main.js`):** Overrode `renderTab()` to invoke `display()` and added `getElementForDefinition(def)` so Settings Search jumps cleanly to live controls.
+
+## 1.5.1
+
+- **Clickable Aporia Atelier Emblem:** Wired `appendCpaAporiaAtelierMark()` to launch Command Center when Taxonomy Triage is installed.
+
+## 1.4.2
+
+### Added
+- **Silent Inline Audit & Suite Registry State API (`src/main.js`):** Added optional `{ silent, quietNotice }` options to `runAudit()` / `auditActiveDraft()` so embedded drawers (such as Zotero Desk's Right Sidebar Provenance drawer) can run full audits without calling `activateView()` or hijacking the sidebar. Exposed `getLatestState()`, `jumpToFinding()`, `openFullView()`, and `toggleZoteroDeskSplit()` on `window.__researcherSuiteRegistry`.
+
+## 1.4.1
+
+### Fixed
+- **Vault-wide literature note fallback (`src/main.js`):** `ensureLitNoteIndex()` and `literatureNoteFor()` continue prioritizing `settings.literatureFolder` (`_Literature_Notes/`), and now fall back to vault-wide `citekey:` / `zotero-key:` / surname+year matches (excluding `_Archive/` and `.excalidraw.md`) so cited corpus notes outside `_Literature_Notes/` (e.g., `02_Study_Pack_Test_Corpus/@smith2025replication.md`) resolve cleanly offline.
+
+### Added
+- **Unified Small Suite Companion Icon Dock (`src/main.js`, `styles.css`):** Added the calm `25×23px` Lucide icon dock inside `.cpa-brand-row` with matching per-plugin dark/light tints and tooltips (keeping `Split ⇅ Zotero Desk` layout control).
+
+## 1.4.0
+
+### Added
+- **Zotero Desk Right-Sidebar Vertical Split Co-Existence (`src/main.js`):** Added `zoteroDeskSidebarLayout` setting (`"split-top"` default, `"split-bottom"`, `"tab"`). When Zotero Desk's Inspector (`taxonomy-zotero-sync-inspector`) is docked in the right sidebar, opening Citation Provenance Auditor splits the right sidebar vertically above (or below) it via Obsidian's native draggable divider instead of replacing it, with a **`Split ⇅ Zotero Desk`** quick-toggle button inside `AuditView`.
+
+## 1.3.0
+
+### Added
+- **Zotero Desk (Layer 0) Priority-1 Adapter (`src/core/provenance-core.js`, `src/main.js`):** Queries `taxonomy-zotero-sync` (`apiVersion >= 1` via `window.__researcherSuiteRegistry` or `app.plugins.plugins["taxonomy-zotero-sync"].api`) for PDF binaries (`zotero-desk-pdf`) and highlights (`zotero-desk-annotations`) ahead of legacy ZotFlow IndexedDB and Zotero Local API fallbacks, with a new `useZoteroDesk` toggle (default on) in Settings.
+- **In-Tab PDF Reader Jump (`src/main.js`):** Finding cards with `zotero://open-pdf/` URLs now expose an **`Open PDF`** button that opens directly inside Zotero Desk's in-tab PDF Reader (split right, jumping to the cited/found page without throwing Obsidian behind Zotero), alongside a secondary **`Zotero`** external link button.
+
 ## 1.2.1
 
 ### Fixed
@@ -8,7 +61,7 @@
 ## 1.2.0
 
 ### Added
-- **Researcher Suite Registry integration (`src/main.js`):** Registers `"citation-provenance"` (`layer: 4`) on `window.__researcherSuiteRegistry`, exposing `auditActiveDraft`, `auditFile`, `getLastAuditForFile`, `getItemIntegrityStatus`, `getHealth`, and `getActions`, plus the `audit-active-draft` command alias.
+- **Aporia Atelier Registry integration (`src/main.js`):** Registers `"citation-provenance"` (`layer: 4`) on `window.__researcherSuiteRegistry`, exposing `auditActiveDraft`, `auditFile`, `getLastAuditForFile`, `getItemIntegrityStatus`, `getHealth`, and `getActions`, plus the `audit-active-draft` command alias.
 - **Opt-in `tct_audit` frontmatter write-back (`src/core/provenance-core.js`, `src/main.js`):** Added `buildAuditFrontmatterSummary()` (`pass | warn | preprint-upgraded | concern | retracted`), the `writeAuditFrontmatter` setting (default off), the **Save audit status to note frontmatter (tct_audit)** command, and the sidebar **Save tct_audit** button.
 - **Shared folder bibliography mode (`src/core/provenance-core.js`):** `auditFolderDrafts()` now pools reference entries across a folder when some notes cite without their own `## References` section (e.g., multi-chapter manuscripts sharing `References.md`).
 - **Zotero Group Libraries & expanded metadata (`src/core/provenance-core.js`, `src/main.js`):** Extracts `groups/<id>` from `zotero://` URIs, routes Local API lookups through `/api/groups/<id>/` with `Zotero-Allowed-Request: 1`, auto-discovers `zotflow-dev` / `zotflow` IndexedDBs, and recognizes `citekey`, `citation_key`, `zotero_key`, `zoteroKey`, `authors`, and `author` frontmatter fields.

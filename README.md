@@ -1,10 +1,57 @@
-# Citation Provenance Auditor & Claim Guard
+<div align="center">
+
+<img src="docs/aporia-atelier-pill.svg" width="308" alt="Aporia Atelier">
+<br>
+<img src="docs/aporia-atelier-orb.svg" width="140" alt="Aporia Atelier Emblem (Beta)">
+<br>
+<img src="docs/release-date-badge.svg" height="26" alt="Public Beta Release · December 25, 2026">
+
+<h1>Citation Provenance Auditor</h1>
+
+<img src="docs/layer-badge.svg" height="26" alt="L4 · AUDIT">
+
+<p><strong>Layer 4 · Verbatim Audit &amp; Claim Guard Suite Plugin for Aporia Atelier</strong><br>
+<sub>Obsidian (Desktop &amp; Mobile) · <code>v1.7.0</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/zotero-citation-provenance">Zotero 7–10 Edition</a></sub></p>
+
+<p><sub><a href="https://github.com/Asstrole/obsidian-taxonomy-zotero-sync">L0 · Zotero Desk</a> · <a href="https://github.com/Asstrole/zotero-library-sentinel">L0 · Sentinel</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-notetaker">L1 · Note-Taker</a> · <a href="https://github.com/Asstrole/obsidian-qualitative-studio">L1.5 · Qualitative</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-triage">L2 · Triage</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-constellation">L3 · Constellation</a> · <a href="https://github.com/Asstrole/obsidian-evidence-loom">L3.5 · Loom</a> · <strong>L4 · Provenance</strong> · <a href="https://github.com/Asstrole/obsidian-atelier-organon">L5 · Organon</a> · <a href="https://github.com/Asstrole/obsidian-vault-fleet-sync">Fleet Sync</a> · <a href="https://github.com/Asstrole/aporia-atelier-mcp">MCP</a></sub></p>
+
+<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v170">What's New</a> · <a href="#install">Install</a> · <a href="#workflow">60s Demo &amp; Quick Start</a> · <a href="#what-it-checks">Features</a> · <a href="#network--privacy-disclosure">Privacy &amp; Security</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
+
+</div>
+
+<!-- AA_BETA_CALLOUTS_START -->
+<table>
+  <tr>
+    <td width="86" align="center" valign="middle"><img src="docs/bento-beta-alert.svg" width="72" alt="Beta Alert"></td>
+    <td valign="middle"><strong>ALERT:</strong> This software is in <strong>Public Beta</strong>. Core workflows are feature-complete and heavily tested, though rough edges may remain: back up your vault and Zotero library first, and press <code>F4</code> (<strong>Organon Suite Doctor</strong>) or use the built-in reporting tools to file PII-scrubbed feedback effortlessly.</td>
+  </tr>
+  <tr>
+    <td width="86" align="center" valign="middle"><img src="docs/bento-suite-install.svg" width="72" alt="Suite Quick Install"></td>
+    <td valign="middle"><strong>NOTE:</strong> Bootstrap <strong>Vault Fleet Sync</strong> or <strong>Taxonomy Triage</strong> via <strong>BRAT</strong> (or a GitHub Release <code>.xpi</code> / <code>.zip</code>), then copy companion BRAT slugs in 1 click (or download Zotero <code>.xpi</code> releases) from <strong>Vault Fleet Sync</strong> or <strong>Taxonomy Triage&#39;s Command Center (Cockpit Tab)</strong>. Suggestions and feedback are encouraged for future updates.</td>
+  </tr>
+</table>
+<!-- AA_BETA_CALLOUTS_END -->
 
 Audit academic drafts and synthesis notes in Obsidian for **verbatim quote accuracy**, **page-locator integrity**, **reference-list completeness**, and **retracted-source safety**.
 
-> **Zero hard dependencies · 100% offline by default:** Works completely standalone with **PDFs in your vault** and/or **Markdown literature notes** on Desktop and Mobile. **Zotero 7** and **ZotFlow** integrations are **100% optional** — if neither is installed, they are skipped silently with zero errors or configuration needed.
+> **Zero hard dependencies · 100% offline by default:** Works completely standalone with **PDFs in your vault**, **Word `.docx` / LibreOffice `.odt` manuscripts**, and/or **Markdown literature notes** on Desktop and Mobile. **Zotero Desk** (Layer 0), **Zotero 7–10**, and legacy **ZotFlow** integrations are **100% optional** — if not installed, they are skipped silently with zero errors or configuration needed.
 
 ![Provenance audit sidebar](docs/audit-sidebar.svg)
+
+![Ambient CM6 Citation Telemetry Gutter & Hover PDF Loupe](docs/ambient-gutter-loupe.svg)
+
+### What's New in v1.7.0
+
+- **Ambient CodeMirror 6 Citation Telemetry Gutter & Hover PDF Loupe (`computeAmbientLineDiagnostics`):** Opt-in CM6 editor extension renders quiet inline `emerald` (verified), `amber` (wrong page / variance / missing locator), and `crimson` (unverified / retracted DOI) telemetry pills at the end of audited citation lines, with a **1-click surgical `Fix → p. X` Quick-Fix** button and a **Hover Source / PDF Loupe Popover** that jumps straight into Zotero Desk PDF Reader (`p. X`) or inspects the verbatim source excerpt standalone.
+- **APA 7 §8.6 Secondary-Citation Exclusion & Printed Journal Page Offset Inference:** Properly excludes primary authors inside `(Original, Year, as cited in Secondary, Year)` from false "Missing Reference" warnings (only the secondary source belongs in the APA 7 reference list!), and automatically infers continuous printed journal pagination (e.g., `pp. 6727–6759`) from page headers/footers on unlabelled PDFs.
+- **`📜 L4 Study Chronicle` Recording, `L4` Share Kit Cart Staging & Wrong-File Guards:** Logs `L4 · AUDIT` integrity scores, verbatim match counts, and Retraction Shield checks into the active `L0 → L5` Study Chronicle, stages signed Provenance Certificates directly into 6-folder Colleague Share Kits (`/06_Study_Chronicle/`), validates manuscript imports with destination hints for non-manuscript archives, and binds **`F4` Organon Suite Doctor + Privacy Capture Cart**.
+- **Precision-Instrument 8-Lamp Annunciator, `Apps ▾` Floating Dock & One-Click `$0.00` Demo Draft:** Recessed 2-Deck Command Bezel (`.cpa-cmd-bezel`), Forensic Chronometer + 10-Segment Integrity Meter, interactive `4×2` **8-Lamp LED Annunciator** (`EXACT`, `VARIANCE`, `PAGE #`, `UNVERIF`, `MISS REF`, `ORPHAN`, `NO SRC`, `SHIELD` with click-to-filter + `Lamp Filter: ... [Show All ×]`), accessible **`Apps ▾`** floating companion popover (`L0 → L5`), full-tab header mode with nav history, clickable `L4 AUDIT` micro stage pill beneath the Bento graphic, purple `?` 5-tab Dark/Light SVG Visual Studio Guide, and built-in [docs/demo-draft.md](docs/demo-draft.md) sandbox audit (byte-identical `provenance-core.js` with Zotero Citation Provenance).
+
+### What's New in v1.6.0
+
+- **Direct `.docx` & `.odt` Manuscript Provenance Auditing (`extractManuscriptFromDocxOrOdt`):** Pure-JS PKZIP (STORE + RFC-1951 DEFLATE) parser audits Word `.docx` manuscripts (both complex `<w:fldChar>` and `<w:fldSimple>` Zotero `CSL_CITATION` fields) and LibreOffice `.odt` `ReferenceMark` drafts directly without converting to Markdown first.
+- **`📍 No Page #` Filter Pill & Interactive `? Guide` Modal:** Dedicated missing-page-locator filter pill on direct quotes plus a 4-card 60-Second Provenance Guide modal (`ProvenanceQuickGuideModal`).
+- **Unified Compact Sidebar Card & `28×28` Dialog Corner Seal:** Matched `Atelier Organon`'s `56×34` Bento + `13.5px` title + inline `21×21` Suite Dock in the sidebar (superseded in `v1.7.0` by the unified `--aa-uh-*` header and accessible `Apps ▾` floating companion popover) and added the `28×28` top-right corner emblem badge across all modals and Settings.
 
 ## What it checks
 
@@ -44,7 +91,7 @@ For each cited work the plugin optionally checks frontmatter in your literature 
 
 1. **PDFs in your vault (standalone)** whose file name contains the author surname and year (or the citekey). Text is read with Obsidian's built-in PDF.js; printed page labels are used when at least half are non-empty and distinct, otherwise a constant header/footer offset is inferred when detected, and otherwise pages are marked unlabeled.
 2. **ZotFlow cached PDFs (optional)** from the local `zotflow-dev` IndexedDB `files` store (full printed-page verification without relying on Zotero's HTTP file redirect). Skipped silently if ZotFlow is not installed.
-3. **Zotero local API (optional)** at `http://localhost:23119` (Zotero 7 running on the same computer). Supports direct `zotero://open-pdf/.../<KEY>` lookup, citekey search (`qmode=everything`), and author+year search, trying `/file` first and falling back to `/fulltext` (labeled `Zotero full text (no page numbers)`). Skipped quietly if Zotero is not running.
+3. **Zotero local API (optional)** at `http://localhost:23119` (Zotero 7–10 running on the same computer). Supports direct `zotero://open-pdf/.../<KEY>` lookup, citekey search (`qmode=everything`), and author+year search, trying `/file` first and falling back to `/fulltext` (labeled `Zotero full text (no page numbers)`). Skipped quietly if Zotero is not running.
 4. **Literature notes (standalone)** (default folder `_Literature_Notes`) with structured page markers (`[p. 12]`, `[p. 12 | @citekey]`, `<!-- page: 12 -->`, `## Page 12`) **or** highlight `<span data-annotation="...">` blocks. HTML tags (`<b>`, `<i>`, `<br>`) and Markdown emphasis are stripped before matching.
 5. **ZotFlow annotations (optional)** streamed via cursor from the local `zotflow-dev` database (`record.raw.data`, skipping trashed items; highlights cover only part of a paper, so misses are marked *partial*). Skipped silently if ZotFlow is not installed.
 
@@ -56,8 +103,8 @@ Parsed sources are kept in a 24-entry LRU cache during your session; run **Clear
 
 ## Workflow
 
-1. Open a draft and run **Audit note** or **Audit folder** (ribbon shield icon, sidebar toolbar buttons, command palette, or right-click any note/folder in File Explorer). The sidebar opens with the score ring, source labels, and finding cards.
-2. Use the filter pills (`All`, `Unverified`, `Page Mismatch`, `Retractions`, `Missing Refs`). Click a card to select the quote's lines in the editor.
+1. Open a draft and run **Audit note** or **Audit folder** (ribbon shield icon, recessed 2-Deck Command Bezel buttons, command palette, or right-click any note/folder in File Explorer). The sidebar opens with the **Forensic Chronometer + 10-Segment Integrity Meter**, interactive **`4×2` 8-Lamp LED Annunciator**, unified **`Apps ▾`** floating companion dock, source labels, and citation-anchored Evidence Slips (`⚡ Fix → p. Y`).
+2. Click any annunciator lamp (`EXACT`, `VARIANCE`, `PAGE #`, `UNVERIF`, `MISS REF`, `ORPHAN`, `NO SRC`, `SHIELD`) to filter findings (`Lamp Filter: <LABEL> (N) [Show All ×]`). Click a card to select the quote's lines in the editor.
 3. Fix the draft, then audit again. Line numbers refer to the note as it was when audited.
 4. Optional: run **Check retractions, errata and preprint upgrades**. A dialog lists what will be sent; confirm to continue.
 5. Export an **Academic Integrity & Provenance Audit Certificate** as `.md` or `.csv` (saved to `Provenance Audits/` by default). CSV columns are `category,status,line,citation,claimed_page,found_page,text,detail,file,source`; Markdown adds a `File` column and per-file score table for folder audits.
@@ -65,6 +112,7 @@ Parsed sources are kept in a 24-entry LRU cache during your session; run **Clear
 ### Commands
 - **Audit current note** (and **Audit active draft (alias)** for suite launchers)
 - **Audit active note's folder** (auto-pools shared `References.md` when chapters lack per-file reference lists)
+- **Audit Word (.docx) or LibreOffice (.odt) manuscript** (or right-click any `.docx`/`.odt` file in Obsidian's File Explorer)
 - **Check retractions, errata and preprint upgrades (network)** (session-cached until cleared)
 - **Save audit status to note frontmatter (tct_audit)** (opt-in `tct_audit`, `tct_audit_score`, `tct_audit_date`)
 - **Open audit sidebar**
@@ -102,11 +150,33 @@ Quote sources (vault PDFs, literature notes and folder, Zotero local API, ZotFlo
 
 ## Limits
 
-- **Zotero `/file` redirect limit:** Zotero 7's local `/items/<KEY>/file` endpoint responds with a `302` redirect to a `file://` URI, which Obsidian's `requestUrl()` normally cannot follow. Without a vault PDF or ZotFlow cached PDF, Zotero falls back to unpaged `/fulltext` (`page not checked`).
+- **Zotero `/file` redirect limit:** Zotero 7–10's local `/items/<KEY>/file` endpoint responds with a `302` redirect to a `file://` URI, which Obsidian's `requestUrl()` normally cannot follow. Without a vault PDF or ZotFlow cached PDF, Zotero falls back to unpaged `/fulltext` (`page not checked`).
 - A match is only as good as the text layer: scanned PDFs without OCR can produce false "unverified" results. Check the 🟡 diff and ⚪ cases manually.
 - Quote detection is syntactic. Paraphrase, translation, and claims that a source "supports" an idea are out of scope.
 - Reference matching uses author surname plus year (and citekeys). Group authors and unusual formats may need manual review.
 - Retraction data depends on what Crossref and OpenAlex currently hold.
+
+## Citing in Academic Work (APA 7th & BibTeX)
+
+Machine-readable citation metadata is available in [`CITATION.cff`](CITATION.cff) (used by GitHub's *Cite this repository* sidebar), and offline test scope plus Public Beta limitations are documented in [`TESTING.md`](TESTING.md).
+
+**APA 7th Edition (§10.10 Computer Software):**
+> Aporia Atelier. (2026). *Citation Provenance Auditor for Obsidian* (Version 1.7.0) [Computer software]. https://github.com/Asstrole/obsidian-citation-provenance
+
+**BibTeX:**
+```bibtex
+@software{aporia_atelier_obsidian_citation_provenance_2026,
+  author  = {{Aporia Atelier}},
+  title   = {Citation Provenance Auditor for Obsidian},
+  version = {1.7.0},
+  year    = {2026},
+  url     = {https://github.com/Asstrole/obsidian-citation-provenance},
+  license = {MIT}
+}
+```
+
+**Sample Methods-Section Transparency Note (adapt as needed):**
+> Literature organization and quote-to-source verification were conducted locally using *Citation Provenance Auditor for Obsidian* (Aporia Atelier, 2026). Direct quotations and page locators were verified deterministically against local source documents prior to manuscript compilation. *(If optional LLM features were used, specify the model/provider and note that model outputs were checked against deterministic text-layer matching and researcher review; if offline mode was used, note that zero external LLM or cloud requests were executed.)*
 
 ## Development
 

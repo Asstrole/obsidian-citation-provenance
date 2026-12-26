@@ -741,3 +741,459 @@ test("1.2.0: buildAuditFrontmatterSummary follows highest-severity precedence", 
   assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80 } }, { summary: { concern: 1, preprintSuperseded: 1 } }, "2026-12-20").tct_audit, "concern");
   assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80 } }, { summary: { retracted: 1, concern: 1 } }, "2026-12-20").tct_audit, "retracted");
 });
+
+test("1.3.0: formatSourceLabel renders Zotero Desk Layer 0 PDF and highlight labels", () => {
+  assert.equal(core.formatSourceLabel("zotero-desk-pdf", "Paper A"), "Zotero Desk PDF: Paper A");
+  assert.equal(core.formatSourceLabel("zotero-desk-annotations", "Paper B"), "Zotero Desk highlights (partial): Paper B");
+});
+
+test("1.6.0: extractManuscriptFromDocxOrOdt parses DEFLATE .docx/.odt with Zotero CSL_CITATION & locator filter", async () => {
+  const zlib = require("node:zlib");
+  function makeDeflateZip(files) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const f of files) {
+      const nameB = Buffer.from(f.name, "utf8");
+      const rawB = Buffer.from(f.xml, "utf8");
+      const defB = zlib.deflateRawSync(rawB);
+      let crc = 0xffffffff;
+      for (let i = 0; i < rawB.length; i++) {
+        crc ^= rawB[i];
+        for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+      crc = (crc ^ 0xffffffff) >>> 0;
+      const lh = Buffer.alloc(30);
+      lh.writeUInt32LE(0x04034b50, 0);
+      lh.writeUInt16LE(20, 4);
+      lh.writeUInt16LE(8, 8);
+      lh.writeUInt32LE(crc, 14);
+      lh.writeUInt32LE(defB.length, 18);
+      lh.writeUInt32LE(rawB.length, 22);
+      lh.writeUInt16LE(nameB.length, 26);
+      locals.push(lh, nameB, defB);
+
+      const ch = Buffer.alloc(46);
+      ch.writeUInt32LE(0x02014b50, 0);
+      ch.writeUInt16LE(20, 4);
+      ch.writeUInt16LE(20, 6);
+      ch.writeUInt16LE(8, 10);
+      ch.writeUInt32LE(crc, 16);
+      ch.writeUInt32LE(defB.length, 20);
+      ch.writeUInt32LE(rawB.length, 24);
+      ch.writeUInt16LE(nameB.length, 28);
+      ch.writeUInt32LE(offset, 42);
+      centrals.push(ch, nameB);
+      offset += lh.length + nameB.length + defB.length;
+    }
+    const cd = Buffer.concat(centrals);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(files.length, 8);
+    eocd.writeUInt16LE(files.length, 10);
+    eocd.writeUInt32LE(cd.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return new Uint8Array(Buffer.concat([...locals, cd, eocd]));
+  }
+
+  const zotJson = JSON.stringify({
+    citationItems: [
+      {
+        id: 101,
+        uris: ["http://zotero.org/users/local/u1/items/SJ2019AB"],
+        locator: "14",
+        label: "page",
+        itemData: {
+          title: "Provenance in practice",
+          author: [{ family: "Smith", given: "B." }],
+          issued: { "date-parts": [[2019]] },
+        },
+      },
+    ],
+  }).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+  const docXml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
+    "<w:body>",
+    "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Chapter 4</w:t></w:r></w:p>",
+    "<w:p>",
+    '<w:r><w:t>"The proportion of verified claims rose steadily across cohorts" </w:t></w:r>',
+    `<w:fldSimple w:instr=" ADDIN ZOTERO_ITEM CSL_CITATION ${zotJson} "><w:r><w:t>(Smith &amp; Jones, 2019, p. 14)</w:t></w:r></w:fldSimple>`,
+    "</w:p>",
+    "<w:p><w:r><w:t>\"described as a slow, first-order drift in measured attitudes\" (Rivera, 2021).</w:t></w:r></w:p>",
+    "<w:p><w:pPr><w:pStyle w:val=\"Heading2\"/></w:pPr><w:r><w:t>References</w:t></w:r></w:p>",
+    "<w:p><w:r><w:t>Rivera, A. (2021). Archival trust. Example Press.</w:t></w:r></w:p>",
+    "<w:p><w:r><w:t>Smith, B., &amp; Jones, C. (2019). Provenance in practice. Journal of Examples.</w:t></w:r></w:p>",
+    "</w:body></w:document>",
+  ].join("");
+
+  const docxBytes = makeDeflateZip([{ name: "word/document.xml", xml: docXml }]);
+  const extracted = core.extractManuscriptFromDocxOrOdt(docxBytes, "Chapter4.docx");
+  assert.equal(extracted.format, "docx");
+  assert.equal(extracted.zoteroFieldCitations, 1);
+  assert.match(extracted.markdown, /# Chapter 4/);
+
+  const rep = await core.auditDraft(extracted.markdown, { resolvePages: resolver });
+  assert.equal(rep.results.filter((r) => r.verification && r.verification.status === "exact").length, 2);
+  const findings = core.collectFindings(rep);
+  const missingLoc = core.filterFindings(findings, "locator");
+  assert.equal(missingLoc.length, 1);
+  assert.match(missingLoc[0].text, /first-order drift/);
+});
+
+test("M4: computeAmbientLineDiagnostics maps verified/wrong-page/retracted lines with surgical page Quick-Fix", async () => {
+  const { audit, shield } = await flawedAuditWithShield();
+  const text = FLAWED.replace("# Flawed draft", "# Flawed draft\n\nSee https://doi.org/" + DOIS.retracted + " for context.");
+  const diags = core.computeAmbientLineDiagnostics(text, audit, shield);
+  assert.ok(diags.length >= 3);
+  const wrongPage = diags.find((d) => d.status === "wrong-page");
+  assert.ok(wrongPage && wrongPage.severity === "amber");
+  assert.ok(wrongPage.quickFix && wrongPage.quickFix.replacement.includes(String(wrongPage.foundPage)));
+  // Verify applying quickFix actually mutates the page number cleanly
+  const patched = text.slice(0, wrongPage.quickFix.from) + wrongPage.quickFix.replacement + text.slice(wrongPage.quickFix.to);
+  assert.notEqual(patched, text);
+  const retracted = diags.find((d) => d.status === "retracted");
+  assert.ok(retracted && retracted.severity === "crimson");
+  const unverified = diags.find((d) => d.status === "unverified");
+  assert.ok(unverified && unverified.severity === "crimson");
+});
+
+test("Interactive Demo Audit: runDemoProvenanceAudit exercises exact, variance diff, wrong-page, unverified, missing-locator, missing/orphan refs & retraction shield", async () => {
+  const demo = await core.runDemoProvenanceAudit();
+  assert.equal(demo.isDemo, true);
+  assert.ok(demo.audit && demo.audit.summary);
+  assert.equal(demo.audit.summary.exact, 2); // Sato (p. 4) + Patel (no locator)
+  assert.equal(demo.audit.summary.variance, 1); // Okafor & Lindholm
+  assert.equal(demo.audit.summary.wrongPage, 1); // Alvarez (cited p. 9, found p. 12)
+  assert.equal(demo.audit.summary.unverified, 1); // Keller
+  assert.equal(demo.audit.summary.quotesMissingLocator, 1); // Patel
+  assert.equal(demo.audit.summary.missingReferences, 1); // Patel missing from References
+  assert.equal(demo.audit.summary.orphanReferences, 1); // Bauer orphan ref
+  assert.equal(demo.shield.summary.retracted, 1);
+  assert.equal(demo.shield.summary.preprintSuperseded, 1);
+  assert.equal(demo.shield.summary.clean, 1);
+  const counts = core.filterCounts(demo.rows);
+  assert.ok(counts.all >= 9);
+  assert.equal(counts.unverified, 1);
+  assert.equal(counts.page, 1);
+  assert.equal(counts.locator, 1);
+  assert.equal(counts.retractions, 2);
+  assert.equal(counts.missing, 2);
+  const varianceRow = demo.rows.find((r) => r.status === "variance");
+  assert.ok(varianceRow && varianceRow.diff && varianceRow.diff.includes("[-") && varianceRow.diff.includes("{+"));
+  const certMd = core.buildCertificateMarkdown(demo.audit, demo.shield, { note: demo.path });
+  assert.match(certMd, /Academic Integrity & Provenance Audit Certificate/);
+  const certCsv = core.buildCertificateCsv(demo.audit, demo.shield);
+  assert.match(certCsv, /^category,status,line,citation/);
+});
+
+test("Blockquotes with embedded secondary citations pair to trailing attributing citation and strip outer quotation marks", async () => {
+  const draft = [
+    '> "The challenge of inferring effort from output alone is amplified by GenAI (Magni et al., 2024; Messer, 2024)." [@lim2026, p. 3]',
+    "",
+    "## References",
+    "",
+    "Lim et al. (2026). Provenance labels in short-form feeds.",
+  ].join("\n");
+
+  const analysis = core.analyzeDraft(draft);
+  assert.equal(analysis.paired.length, 1);
+  assert.equal(analysis.paired[0].citation.citekey, "lim2026", "Must bind to trailing attributing citation, not embedded (Magni et al., 2024)");
+  assert.deepEqual(analysis.paired[0].citation.locator.labels, ["3"]);
+  assert.equal(
+    analysis.paired[0].quote.text,
+    "The challenge of inferring effort from output alone is amplified by GenAI (Magni et al., 2024; Messer, 2024).",
+    "Should strip outer blockquote quotation marks cleanly"
+  );
+
+  const audit = await core.auditDraft(draft, {
+    resolvePages: async (c) =>
+      c.citekey === "lim2026"
+        ? {
+            kind: "pdf",
+            title: "Lim_et_al_2026.pdf",
+            pages: [
+              { index: 3, label: "3", text: "Intro text. The challenge of inferring effort from output alone is amplified by GenAI (Magni et al., 2024; Messer, 2024). Closing text." },
+            ],
+          }
+        : null,
+  });
+  assert.equal(audit.summary.exact, 1);
+  assert.equal(audit.summary.variance, 0);
+  assert.equal(audit.summary.sourceUnavailable, 0);
+  // APA 7 §8.6 default: embedded secondary citations inside direct quote excluded from Missing References!
+  assert.equal(audit.summary.missingReferences, 0);
+  assert.equal(audit.summary.secondaryCitationsIgnored, 2);
+  assert.equal(audit.summary.score, 100);
+  const certMd = core.buildCertificateMarkdown(audit, null, { note: "test.md" });
+  assert.match(certMd, /In-quote secondary citations excluded \(APA 7 §8\.6\) \| 2/);
+
+  // Explicit opt-out restores strict flagging of secondary citations inside direct quotes
+  const strictAudit = await core.auditDraft(draft, {
+    ignoreSecondaryCitationsInQuotes: false,
+    resolvePages: async (c) =>
+      c.citekey === "lim2026"
+        ? {
+            kind: "pdf",
+            title: "Lim_et_al_2026.pdf",
+            pages: [
+              { index: 3, label: "3", text: "Intro text. The challenge of inferring effort from output alone is amplified by GenAI (Magni et al., 2024; Messer, 2024). Closing text." },
+            ],
+          }
+        : null,
+  });
+  assert.equal(strictAudit.summary.secondaryCitationsIgnored, 0);
+  assert.equal(strictAudit.summary.missingReferences, 2);
+});
+
+test("prepareSource({ pages }), resolveSource alias, computeIntegrityScore(audit), and buildAuditFrontmatterSummary({ dateISO }) work seamlessly", async () => {
+  const prep = core.prepareSource({
+    pages: [
+      { index: 1, label: "44", text: "Custodial witness chains anchor archival trust across decades." },
+    ],
+  });
+  const draft = [
+    'Archivists note that "Custodial witness chains anchor archival trust across decades" [@sato2026, p. 44].',
+    "",
+    "## References",
+    "- Sato, K. (2026). Custodial witness chains. *Archival Studies*, 12(1), 40-58. [@sato2026]",
+  ].join("\n");
+  const audit = await core.auditDraft(draft, {
+    resolveSource: async (cit) => (cit.citekey === "sato2026" ? prep : null),
+  });
+  assert.equal(core.computeIntegrityScore(audit), 100);
+  const fm = core.buildAuditFrontmatterSummary(audit, null, { dateISO: "2026-12-23" });
+  assert.equal(fm.tct_audit, "pass");
+  assert.equal(fm.tct_audit_score, 100);
+  assert.equal(fm.tct_audit_date, "2026-12-23");
+});
+
+test("Wave 1 (W1-U-03): parenthetical (@citekey, p. X), multi-source (@a, p. 4; @b, pp. 7–9), and secondary (as cited in @citekey, p. 14) have quotesMissingLocator === 0", async () => {
+  const kellerPages = [
+    { index: 1, label: "14", text: "Cognitive forcing scaffolds preserved human verification vigilance across every clinical trial." },
+  ];
+  const aPages = [
+    { index: 1, label: "4", text: "Archival witness chains establish primary documentary lineage." },
+  ];
+  const bPages = [
+    { index: 1, label: "7", text: "Even the most perfect reproduction of a work of art is lacking in one element:" },
+    { index: 2, label: "8", text: "its presence in time and space, its unique existence at the place where it happens to be." },
+    { index: 3, label: "9", text: "This unique existence determined the history to which it was subject." },
+  ];
+
+  const draft = [
+    '# Parenthetical @citekey Locator Variants',
+    '',
+    'Single parenthetical citekey: "Cognitive forcing scaffolds preserved human verification vigilance across every clinical trial" (@keller2026cognitiveload, p. 14).',
+    '',
+    'Multi-source parenthetical citekeys: "Archival witness chains establish primary documentary lineage" (@a, p. 4; @b, pp. 7–9).',
+    '',
+    'Secondary citation with as cited in: "Cognitive forcing scaffolds preserved human verification vigilance across every clinical trial" (Benjamin, 1936, as cited in @keller2026cognitiveload, p. 14).',
+    '',
+    '## References',
+    '',
+    '- [@keller2026cognitiveload] Keller, M. (2026). Cognitive load and verification scaffolds.',
+    '- [@a] Alpha, A. (2024). Archival witness chains.',
+    '- [@b] Beta, B. (2025). Reproduction and aura.',
+  ].join("\n");
+
+  const cites = core.extractCitations(draft);
+  const kellerCites = cites.filter((c) => c.citekey === "keller2026cognitiveload");
+  assert.ok(kellerCites.length >= 2, "Should extract both (@keller2026cognitiveload, p. 14) and (as cited in @keller2026cognitiveload, p. 14)");
+  for (const kc of kellerCites) {
+    assert.ok(kc.locator && kc.locator.kind === "page");
+    assert.deepEqual(kc.locator.labels, ["14"]);
+  }
+  const bCite = cites.find((c) => c.citekey === "b");
+  assert.ok(bCite && bCite.locator && bCite.locator.kind === "page");
+  assert.deepEqual(bCite.locator.labels, ["7", "8", "9"]);
+
+  const audit = await core.auditDraft(draft, {
+    resolvePages: async (c) => {
+      if (c.citekey === "keller2026cognitiveload") return { kind: "pdf", title: "Keller2026.pdf", pages: kellerPages };
+      if (c.citekey === "a") return { kind: "pdf", title: "Alpha2024.pdf", pages: aPages };
+      if (c.citekey === "b") return { kind: "pdf", title: "Beta2025.pdf", pages: bPages };
+      return null;
+    },
+  });
+
+  assert.equal(audit.summary.quotes, 3);
+  assert.equal(audit.summary.exact, 3);
+  assert.equal(audit.summary.quotesMissingLocator, 0, "All 3 parenthetical @citekey locator forms must retain page locators");
+});
+
+test("Wave 1 (W1-SK-16): extractManuscriptFromDocxOrOdt emits friendly wrong-file routing hints for .pdf, .md, .qdpx, and Colleague Share Kit .zip", () => {
+  const zlib = require("node:zlib");
+  function makeZip(files) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const f of files) {
+      const nameB = Buffer.from(f.name, "utf8");
+      const rawB = Buffer.from(f.body, "utf8");
+      const defB = zlib.deflateRawSync(rawB);
+      let crc = 0xffffffff;
+      for (let i = 0; i < rawB.length; i++) {
+        crc ^= rawB[i];
+        for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+      crc = (crc ^ 0xffffffff) >>> 0;
+      const lh = Buffer.alloc(30);
+      lh.writeUInt32LE(0x04034b50, 0);
+      lh.writeUInt16LE(20, 4);
+      lh.writeUInt16LE(8, 8);
+      lh.writeUInt32LE(crc, 14);
+      lh.writeUInt32LE(defB.length, 18);
+      lh.writeUInt32LE(rawB.length, 22);
+      lh.writeUInt16LE(nameB.length, 26);
+      locals.push(lh, nameB, defB);
+
+      const ch = Buffer.alloc(46);
+      ch.writeUInt32LE(0x02014b50, 0);
+      ch.writeUInt16LE(20, 4);
+      ch.writeUInt16LE(20, 6);
+      ch.writeUInt16LE(8, 10);
+      ch.writeUInt32LE(crc, 16);
+      ch.writeUInt32LE(defB.length, 20);
+      ch.writeUInt32LE(rawB.length, 24);
+      ch.writeUInt16LE(nameB.length, 28);
+      ch.writeUInt32LE(offset, 42);
+      centrals.push(ch, nameB);
+      offset += lh.length + nameB.length + defB.length;
+    }
+    const cd = Buffer.concat(centrals);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(files.length, 8);
+    eocd.writeUInt16LE(files.length, 10);
+    eocd.writeUInt32LE(cd.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return new Uint8Array(Buffer.concat([...locals, cd, eocd]));
+  }
+
+  // 1. PDF binary (%PDF-1.7)
+  const pdfBytes = new Uint8Array(Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n", "utf8"));
+  assert.throws(
+    () => core.extractManuscriptFromDocxOrOdt(pdfBytes, "Paper.pdf"),
+    /PDF document.*\.pdf.*Zotero PDFs/i
+  );
+
+  // 2. Markdown note (.md)
+  const mdBytes = new Uint8Array(Buffer.from("# Chapter 2\n\nSome markdown prose [@alpha2025, p. 4].\n", "utf8"));
+  assert.throws(
+    () => core.extractManuscriptFromDocxOrOdt(mdBytes, "Chapter2.md"),
+    /Markdown.*\.md.*Audit note/i
+  );
+
+  // 3. REFI-QDA qualitative project (.qdpx)
+  const qdpxBytes = makeZip([
+    { name: "project.qde", body: '<?xml version="1.0"?><Project/>' },
+    { name: "codebook.qdc", body: '<?xml version="1.0"?><CodeBook/>' },
+  ]);
+  assert.throws(
+    () => core.extractManuscriptFromDocxOrOdt(qdpxBytes, "Study.qdpx"),
+    /REFI-QDA.*\.qdpx.*Qualitative Studio/i
+  );
+
+  // 4. Colleague Share Kit (.zip)
+  const shareKitBytes = makeZip([
+    { name: "00_START_HERE.md", body: "# Colleague Share Kit" },
+    { name: "06_Study_Chronicle/Study Chronicle.md", body: "# Study Chronicle" },
+  ]);
+  assert.throws(
+    () => core.extractManuscriptFromDocxOrOdt(shareKitBytes, "Colleague_Share_Kit.zip"),
+    /Colleague Share Kit.*\.zip.*Command Center/i
+  );
+});
+
+test("Wave 2 (W2-FA-53, W2-FA-54): BOM frontmatter offsets, LaTeX math masking, multi-particle surnames, non-NFD transliteration & CJK corner quotes", () => {
+  // W2-FA-53: UTF-8 BOM frontmatter is masked with exact offsets/lines (no phantom YAML citations)
+  const bomDraft = [
+    "\uFEFF---",
+    "title: Notes on (Phantom, 2018)",
+    "citekey: @yamlfake2018",
+    "---",
+    "",
+    "Verified body claim (Jones, 2021).",
+  ].join("\n");
+  const bomCits = core.extractCitations(bomDraft);
+  assert.equal(bomCits.length, 1, "BOM frontmatter must not leak phantom citations");
+  assert.equal(bomCits[0].surname, "Jones");
+  assert.equal(bomCits[0].year, "2021");
+  assert.equal(bomCits[0].line, 6, "Line number offset must remain exact after BOM frontmatter");
+
+  // W2-FA-54 (1): $$...$$ and $...$ math masked; CITEKEY_SRC excludes '$'; currency does NOT mask prose citations
+  const mathDraft = [
+    "Display math:",
+    "$$",
+    "\\alpha = @fake2020$$",
+    "Inline math $y = @inline2020$ and stray @trail2020$ end.",
+    "The survey cost $50 (Smith, 2020) and later $100 (Jones, 2021).",
+  ].join("\n");
+  const mathCits = core.extractCitations(mathDraft);
+  assert.equal(mathCits.some((c) => c.citekey && c.citekey.includes("$")), false, "Citekeys must never contain '$'");
+  assert.equal(mathCits.some((c) => c.citekey === "fake2020"), false, "Display math citekey must be masked");
+  assert.equal(mathCits.some((c) => c.citekey === "inline2020"), false, "Inline math citekey must be masked");
+  assert.ok(mathCits.some((c) => c.surname === "Smith" && c.year === "2020"), "Currency $50 must not swallow Smith (2020)");
+  assert.ok(mathCits.some((c) => c.surname === "Jones" && c.year === "2021"), "Currency $100 must not swallow Jones (2021)");
+
+  // W2-FA-54 (2): Multi-particle surnames like van der Berg (2019) parse intact
+  const particleDraft = [
+    "As van der Berg (2019) showed, multi-particle surnames also appear parenthetically (van der Berg, 2019, p. 12).",
+    "",
+    "## References",
+    "van der Berg, J. (2019). Dutch archival methods. Amsterdam Press.",
+  ].join("\n");
+  const pCits = core.extractCitations(particleDraft);
+  assert.equal(pCits.length, 2);
+  assert.equal(pCits[0].authors, "van der Berg");
+  assert.equal(pCits[0].surname, "van der Berg");
+  assert.equal(pCits[1].authors, "van der Berg");
+  assert.equal(pCits[1].surname, "van der Berg");
+  const pAudit = core.analyzeDraft(particleDraft);
+  assert.equal(pAudit.references.missing.length, 0);
+  assert.equal(pAudit.references.orphans.length, 0);
+  assert.equal(pAudit.references.matched.length, 1);
+
+  // W2-FA-54 (3): Non-NFD surname transliteration (ø, ł, ß, æ, œ, đ, ð, þ)
+  assert.equal(core.surnameKey("Østergaard"), core.surnameKey("Ostergaard"));
+  assert.equal(core.surnameKey("Łukasiewicz"), core.surnameKey("Lukasiewicz"));
+  assert.equal(core.surnameKey("Weiß"), core.surnameKey("Weiss"));
+  assert.equal(core.surnameKey("Ægir"), core.surnameKey("Aegir"));
+  assert.equal(core.surnameKey("Cœur"), core.surnameKey("Coeur"));
+  assert.equal(core.surnameKey("Đoković"), core.surnameKey("Dokovic"));
+  assert.equal(core.surnameKey("Guðmundsson"), core.surnameKey("Gudmundsson"));
+  assert.equal(core.surnameKey("Þórsson"), core.surnameKey("Thorsson"));
+
+  const nfdDraft = [
+    "Prior work established this pattern (Østergaard, 2020; Łukasiewicz, 2021; Weiß, 2022).",
+    "",
+    "## References",
+    "Ostergaard, K. (2020). Nordic provenance studies.",
+    "Lukasiewicz, M. (2021). Formal archival logic.",
+    "Weiss, H. (2022). Aesthetic demarcation.",
+  ].join("\n");
+  const nfdAudit = core.analyzeDraft(nfdDraft);
+  assert.equal(nfdAudit.references.missing.length, 0, "Non-NFD surnames must match ASCII equivalents in References");
+  assert.equal(nfdAudit.references.orphans.length, 0);
+  assert.equal(nfdAudit.references.matched.length, 3);
+
+  // W2-FA-54 (4): CJK corner quotes 「...」 and 『...』
+  const cjkDraft = [
+    "学者指出「数字艺术的真实性取决于可验证的历史来源」 (Chen, 2021, p. 15)。",
+    "Also 「Authenticity requires verifiable provenance across institutional archives」 (Tanaka, 2022, p. 8).",
+    "Standalone 『Historical provenance shapes collective aesthetic judgment』 (Sato, 2023, p. 4).",
+    "Nested 「Outer claim referencing 『inner term』 in archival theory」 (Kim, 2024, p. 9).",
+  ].join("\n");
+  const cjkQuotes = core.extractQuotes(cjkDraft);
+  assert.equal(cjkQuotes.length, 4, "Should extract CJK 「...」, English 「...」, standalone 『...』, and non-duplicated nested quote");
+  assert.equal(cjkQuotes[0].text, "数字艺术的真实性取决于可验证的历史来源");
+  assert.equal(cjkQuotes[1].text, "Authenticity requires verifiable provenance across institutional archives");
+  assert.equal(cjkQuotes[2].text, "Historical provenance shapes collective aesthetic judgment");
+  assert.equal(cjkQuotes[3].text, "Outer claim referencing 『inner term』 in archival theory");
+  const cjkCits = core.extractCitations(cjkDraft);
+  const paired = core.pairQuotesWithCitations(cjkDraft, cjkQuotes, cjkCits);
+  assert.equal(paired.paired.length, 4, "All 4 CJK-quoted passages must pair with their trailing citations");
+  assert.equal(paired.uncited.length, 0);
+});

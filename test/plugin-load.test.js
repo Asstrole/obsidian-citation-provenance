@@ -69,7 +69,7 @@ function buildEnv() {
   }
   class ItemView { constructor(leaf) { this.leaf = leaf; this.contentEl = new El("div"); } }
   class Modal { constructor(app) { this.app = app; this.contentEl = new El("div"); } open() { this.onOpen(); } close() { this.onClose && this.onClose(); } setTitle() {} }
-  class Setting { constructor() {} setName() { return this; } setDesc() { return this; } setHeading() { return this; } addToggle(f) { f({ setValue() { return this; }, onChange() { return this; } }); return this; } addText(f) { f({ setPlaceholder() { return this; }, setValue() { return this; }, onChange() { return this; } }); return this; } addSlider(f) { f({ setLimits() { return this; }, setValue() { return this; }, setDynamicTooltip() { return this; }, onChange() { return this; } }); return this; } addButton(f) { f({ setButtonText() { return this; }, setCta() { return this; }, onClick() { return this; } }); return this; } }
+  class Setting { constructor() {} setName() { return this; } setDesc() { return this; } setHeading() { return this; } addToggle(f) { f({ setValue() { return this; }, onChange() { return this; } }); return this; } addText(f) { f({ setPlaceholder() { return this; }, setValue() { return this; }, onChange() { return this; } }); return this; } addSlider(f) { f({ setLimits() { return this; }, setValue() { return this; }, setDynamicTooltip() { return this; }, onChange() { return this; } }); return this; } addDropdown(f) { f({ addOption() { return this; }, setValue() { return this; }, onChange() { return this; } }); return this; } addButton(f) { f({ setButtonText() { return this; }, setCta() { return this; }, onClick() { return this; } }); return this; } }
   class PluginSettingTab { constructor(app, p) { this.app = app; this.containerEl = new El("div"); } }
   class Notice { constructor(m) { log.notices.push(m); } }
 
@@ -163,7 +163,7 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     await plugin.onload();
     const { log } = env;
 
-    assert.deepEqual(Object.keys(log.commands).sort(), ["audit-active-draft", "audit-current-folder", "audit-current-note", "check-retractions", "clear-source-cache", "export-certificate-csv", "export-certificate-md", "open-sidebar", "write-audit-frontmatter"]);
+    assert.deepEqual(Object.keys(log.commands).sort(), ["audit-active-draft", "audit-current-folder", "audit-current-note", "audit-docx-or-odt-file", "check-retractions", "clear-source-cache", "export-certificate-csv", "export-certificate-md", "open-provenance-guide", "open-sidebar", "toggle-ambient-citation-gutter", "write-audit-frontmatter"]);
     assert.ok(log.views["citation-provenance-audit"] && log.ribbon && log.tab);
     log.tab.display();
 
@@ -188,12 +188,17 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     assert.equal(audit.references.missing.length, 1);
     assert.equal(audit.references.orphans.length, 1);
 
-    // Sidebar renders 6 toolbar buttons (including Audit folder and Save tct_audit), ring, pills and cards; filters and click-to-jump work.
+    // Sidebar renders 8 toolbar buttons (including Audit folder, 🎁 + Share Kit, and Save Audit Stamp), ring, pills and cards; filters and click-to-jump work.
     view.render();
-    assert.equal(view.contentEl.all("cpa-btn").length, 6);
-    assert.equal(view.contentEl.all("cpa-pill").length, 5);
+    const toolbarBtns = view.contentEl.all("cpa-btn");
+    assert.equal(toolbarBtns.length, 8);
+    assert.ok(toolbarBtns.some((b) => b.children.some((c) => c.textContent === "Save Audit Stamp" || c.textContent === "🎁 + Share Kit")));
+    assert.equal(view.contentEl.all("aa-guide-icon-btn").length, 1);
+    assert.equal(view.contentEl.all("cpa-pill").length, 6);
     assert.equal(view.contentEl.all("cpa-ring-num").length, 1);
-    assert.ok(global.window.__researcherSuiteRegistry && global.window.__researcherSuiteRegistry.getPlugin("citation-provenance"), "registers on __researcherSuiteRegistry");
+    const regPlug = global.window.__researcherSuiteRegistry && global.window.__researcherSuiteRegistry.getPlugin("citation-provenance");
+    assert.ok(regPlug, "registers on __researcherSuiteRegistry");
+    assert.deepEqual(regPlug.getAssetFolders(), ["Provenance Audits"]);
     assert.ok(typeof log.commands["audit-active-draft"].callback === "function", "exposes audit-active-draft alias");
     assert.ok(Array.isArray(log.tab.getSettingDefinitions()) && log.tab.getSettingDefinitions().length >= 10, "exposes getSettingDefinitions");
     const total = view.contentEl.all("cpa-card").length;
@@ -288,4 +293,269 @@ test("demo fixture produces the documented findings", async () => {
   assert.deepEqual(a.references.missing.map((m) => m.display), ["Okafor, 2020"]);
   assert.deepEqual(a.references.orphans.map((o) => o.surname), ["Nguyen"]);
   assert.deepEqual(core.extractDois(text).map((d) => d.doi), ["10.9999/retracted.1"]);
+});
+
+test("v1.4.0 activateView splits above/below docked Zotero Desk Inspector and falls back to right leaf", async () => {
+  const target = path.join(__dirname, "..", "src", "main.js");
+  const splitCalls = [];
+  const rightLeafCalls = [];
+  const rightRoot = { id: "right" };
+  const inspLeaf = { getRoot: () => rightRoot, setViewState: async () => {} };
+  const createdLeaf = { setViewState: async () => {} };
+  const obsidianStub = {
+    Plugin: class { constructor(app) { this.app = app; } registerView() {} addRibbonIcon() {} addCommand() {} addSettingTab() {} registerEvent() {} async loadData() { return {}; } async saveData() {} },
+    PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; this.containerEl = new El("div"); } },
+    ItemView: class { constructor(leaf) { this.leaf = leaf; this.contentEl = new El("div"); } },
+    Modal: class { constructor(app) { this.app = app; this.contentEl = new El("div"); } },
+    Setting: class { setName() { return this; } setDesc() { return this; } setHeading() { return this; } addToggle() { return this; } addText() { return this; } addSlider() { return this; } addDropdown() { return this; } addButton() { return this; } },
+    MarkdownView: class {},
+    TFile: class {},
+    TFolder: class {},
+    Notice: class {},
+    setIcon() {},
+    requestUrl: async () => ({ status: 200, json: {} }),
+    normalizePath: (p) => String(p || ""),
+  };
+  const origLoad = Module._load;
+  Module._load = (req, ...rest) => (req === "obsidian" ? obsidianStub : origLoad(req, ...rest));
+  let PluginClass;
+  try {
+    delete require.cache[require.resolve(target)];
+    PluginClass = require(target);
+  } finally {
+    Module._load = origLoad;
+  }
+  const app = {
+    workspace: {
+      rightSplit: rightRoot,
+      getLeavesOfType: (t) => (t === "taxonomy-zotero-sync-inspector" ? [inspLeaf] : []),
+      createLeafBySplit: (leaf, dir, before) => {
+        splitCalls.push({ leaf, dir, before });
+        return createdLeaf;
+      },
+      getRightLeaf: () => {
+        rightLeafCalls.push(1);
+        return createdLeaf;
+      },
+      revealLeaf: async () => {},
+    },
+    plugins: { plugins: { "taxonomy-zotero-sync": { manifest: { id: "taxonomy-zotero-sync" } } } },
+  };
+  const plugin = new PluginClass(app, { id: "citation-provenance", version: "1.4.0" });
+  plugin.settings = { zoteroDeskSidebarLayout: "split-top" };
+  await plugin.activateView();
+  assert.deepEqual(splitCalls.map((c) => [c.dir, c.before]), [["horizontal", true]]);
+
+  plugin.settings.zoteroDeskSidebarLayout = "split-bottom";
+  await plugin.activateView();
+  assert.deepEqual(splitCalls.map((c) => [c.dir, c.before]), [["horizontal", true], ["horizontal", false]]);
+
+  plugin.settings.zoteroDeskSidebarLayout = "tab";
+  await plugin.activateView();
+  assert.equal(rightLeafCalls.length, 1);
+});
+
+test("1.4.1: SourceResolver prioritizes literatureFolder and falls back vault-wide", async () => {
+  const pathMod = require("node:path");
+  const target = pathMod.resolve(__dirname, "..", "main.js");
+  class FakeTFile {
+    constructor(path, basename) {
+      this.path = path;
+      this.basename = basename;
+    }
+  }
+  const obsidianStub = {
+    Plugin: class { constructor(app, manifest) { this.app = app; this.manifest = manifest; } },
+    ItemView: class {},
+    Modal: class {},
+    Notice: class {},
+    PluginSettingTab: class {},
+    Setting: class { setName() { return this; } setDesc() { return this; } addText() { return this; } addToggle() { return this; } addDropdown() { return this; } addButton() { return this; } },
+    TFile: FakeTFile,
+    TFolder: class {},
+    setIcon() {},
+    requestUrl: async () => ({ status: 200, json: {} }),
+    normalizePath: (p) => String(p || "").replace(/\\/g, "/"),
+  };
+  const origLoad = Module._load;
+  Module._load = (req, ...rest) => (req === "obsidian" ? obsidianStub : origLoad(req, ...rest));
+  let PluginClass;
+  try {
+    delete require.cache[require.resolve(target)];
+    PluginClass = require(target);
+  } finally {
+    Module._load = origLoad;
+  }
+  const fDraft = new FakeTFile("04_Draft/Draft.md", "Draft");
+  const fPrimary = new FakeTFile("_Literature_Notes/@shared2025.md", "@shared2025");
+  const fFallback = new FakeTFile("02_Study_Pack_Test_Corpus/@smith2025replication.md", "@smith2025replication");
+  const fFallbackDup = new FakeTFile("02_Study_Pack_Test_Corpus/@shared2025_dup.md", "@shared2025_dup");
+  const fArchived = new FakeTFile("_Archive/@archived2024.md", "@archived2024");
+  const textMap = new Map([
+    [fDraft.path, 'Primary: "alpha verified primary quote here" [@shared2025, p. 4].\nFallback: "beta verified fallback quote here" [@smith2025replication, p. 9].\nArchived: "gamma archived quote stays unavailable" [@archived2024, p. 2].\n'],
+    [fPrimary.path, "---\ncitekey: shared2025\n---\n> [!tnt-1] p. 4\n> alpha verified primary quote here\n"],
+    [fFallback.path, "---\ncitekey: smith2025replication\n---\n> [!tnt-1] p. 9\n> beta verified fallback quote here\n"],
+    [fFallbackDup.path, "---\ncitekey: shared2025\n---\n> [!tnt-1] p. 4\n> wrong duplicate text should not win\n"],
+    [fArchived.path, "---\ncitekey: archived2024\n---\n> [!tnt-1] p. 2\n> gamma archived quote stays unavailable\n"],
+  ]);
+  const fmMap = new Map([
+    [fPrimary.path, { frontmatter: { citekey: "shared2025" } }],
+    [fFallback.path, { frontmatter: { citekey: "smith2025replication" } }],
+    [fFallbackDup.path, { frontmatter: { citekey: "shared2025" } }],
+    [fArchived.path, { frontmatter: { citekey: "archived2024" } }],
+  ]);
+  const app = {
+    vault: {
+      getMarkdownFiles: () => [fPrimary, fFallback, fFallbackDup, fArchived],
+      read: async (f) => textMap.get(f.path) || "",
+      cachedRead: async (f) => textMap.get(f.path) || "",
+      getAbstractFileByPath: (p) => [fDraft, fPrimary, fFallback, fFallbackDup, fArchived].find((x) => x.path === p) || null,
+    },
+    metadataCache: { getFileCache: (f) => fmMap.get(f.path) || null },
+    plugins: { plugins: {} },
+    workspace: { getLeavesOfType: () => [], getRightLeaf: () => ({ setViewState: async () => {}, view: {} }), revealLeaf: async () => {} },
+  };
+  const plugin = new PluginClass(app, { id: "citation-provenance", version: "1.4.1" });
+  plugin.settings = { literatureFolder: "_Literature_Notes", minQuoteWords: 4, useLiteratureNotes: true, useZoteroDesk: false, useZotflow: false, useZoteroLocal: false, useVaultPdfs: false };
+  plugin.state = { path: null, isFolder: false, audit: null, shield: null, doiEntries: [] };
+  plugin.activateView = async () => {};
+  plugin.setBusy = () => {};
+  plugin.recordAuditHistory = () => {};
+  const audit = await plugin.runAudit(fDraft);
+  assert.ok(audit);
+  const byKey = new Map(audit.results.map((q) => [q.citation?.citekey, q]));
+  assert.equal(byKey.get("shared2025")?.verification?.sourcePath, fPrimary.path);
+  assert.equal(byKey.get("smith2025replication")?.verification?.sourcePath, fFallback.path);
+  assert.equal(byKey.get("archived2024")?.verification?.status, "source-unavailable");
+});
+
+test("1.4.2: runAudit({ silent: true }) skips activateView and exposes Registry getLatestState", async () => {
+  const target = path.resolve(__dirname, "..", "main.js");
+  class FakeTFile {
+    constructor(p, basename) {
+      this.path = p;
+      this.basename = basename;
+      this.extension = "md";
+      this.name = basename + ".md";
+    }
+  }
+  const obsidianStub = {
+    Plugin: class { constructor(app, manifest) { this.app = app; this.manifest = manifest; } },
+    ItemView: class {},
+    Modal: class {},
+    MarkdownView: class {},
+    Notice: class {},
+    PluginSettingTab: class {},
+    Setting: class { setName() { return this; } setDesc() { return this; } addText() { return this; } addToggle() { return this; } addDropdown() { return this; } addButton() { return this; } },
+    TFile: FakeTFile,
+    TFolder: class {},
+    setIcon() {},
+    requestUrl: async () => ({ status: 200, json: {} }),
+    normalizePath: (p) => String(p || "").replace(/\\/g, "/"),
+  };
+  const origLoad = Module._load;
+  Module._load = (req, ...rest) => (req === "obsidian" ? obsidianStub : origLoad(req, ...rest));
+  let PluginClass;
+  try {
+    delete require.cache[require.resolve(target)];
+    PluginClass = require(target);
+  } finally {
+    Module._load = origLoad;
+  }
+  const fDraft = new FakeTFile("04_Draft/SilentDraft.md", "SilentDraft");
+  const fLit = new FakeTFile("_Literature_Notes/@doe2025silent.md", "@doe2025silent");
+  const texts = new Map([
+    [fDraft.path, 'Exact quote: "silent audit verifies inline without opening panes" [@doe2025silent, p. 12].\n'],
+    [fLit.path, "---\ncitekey: doe2025silent\n---\n> [!tnt-1] p. 12\n> silent audit verifies inline without opening panes\n"],
+  ]);
+  const app = {
+    vault: {
+      getMarkdownFiles: () => [fLit],
+      read: async (f) => texts.get(f.path) || "",
+      cachedRead: async (f) => texts.get(f.path) || "",
+      getAbstractFileByPath: (p) => (p === fDraft.path ? fDraft : p === fLit.path ? fLit : null),
+    },
+    metadataCache: { getFileCache: (f) => (f === fLit ? { frontmatter: { citekey: "doe2025silent" } } : null) },
+    plugins: { plugins: {} },
+    workspace: { getLeavesOfType: () => [], getRightLeaf: () => ({ setViewState: async () => {}, view: {} }), revealLeaf: async () => {} },
+  };
+  const prevWin = global.window;
+  global.window = {};
+  try {
+    const plugin = new PluginClass(app, { id: "citation-provenance", version: "1.4.2" });
+    plugin.settings = { literatureFolder: "_Literature_Notes", minQuoteWords: 4, useLiteratureNotes: true, useZoteroDesk: false, useZotflow: false, useZoteroLocal: false, useVaultPdfs: false };
+    plugin.state = { path: null, isFolder: false, audit: null, shield: null, doiEntries: [] };
+    let activated = 0;
+    plugin.activateView = async () => { activated += 1; };
+    plugin.setBusy = () => {};
+    plugin.registerWithSuiteRegistry();
+    const reg = global.window.__researcherSuiteRegistry.getPlugin("citation-provenance");
+    assert.ok(reg);
+    const audit = await reg.auditActiveDraft(fDraft, { silent: true, quietNotice: true });
+    assert.equal(activated, 0);
+    assert.ok(audit && audit.summary);
+    assert.equal(plugin.state.path, fDraft.path);
+    const latest = reg.getLatestState();
+    assert.equal(latest.path, fDraft.path);
+    assert.ok(latest.audit && latest.audit.summary);
+    assert.ok(Array.isArray(latest.findings) && latest.findings.length >= 1);
+    assert.equal(typeof reg.jumpToFinding, "function");
+    assert.equal(typeof reg.openFullView, "function");
+    assert.equal(typeof reg.toggleZoteroDeskSplit, "function");
+  } finally {
+    if (prevWin === undefined) delete global.window;
+    else global.window = prevWin;
+  }
+});
+
+test("Wave 2 Hardening: W2-FA-24 (no manual h2), W2-FA-68 (no boolean getLeaf), W2-FA-80 (1.7.0 fallback)", async () => {
+  const root = path.join(__dirname, "..");
+  const mainSrc = fs.readFileSync(path.join(root, "src", "main.js"), "utf8");
+  assert.doesNotMatch(mainSrc, /getLeaf\(\s*(?:true|false)\s*\)/, "No deprecated boolean getLeaf(true|false) overloads");
+  assert.doesNotMatch(mainSrc, /\(\?<[=!]/, "Zero regex lookbehinds in src/main.js");
+
+  const env = buildEnv();
+  const getLeafArgs = [];
+  const origGetLeaf = env.app.workspace.getLeaf;
+  env.app.workspace.getLeaf = (...args) => {
+    getLeafArgs.push(args);
+    return origGetLeaf(...args);
+  };
+  const origLoad = Module._load;
+  Module._load = (req, ...rest) => (req === "obsidian" ? env.obsidian : origLoad.call(this, req, ...rest));
+  const target = path.join(__dirname, "..", "src", "main.js");
+  let PluginClass;
+  try {
+    delete require.cache[require.resolve(target)];
+    PluginClass = require(target);
+  } finally {
+    Module._load = origLoad;
+  }
+
+  const plugin = new PluginClass(env.app, { id: "citation-provenance" });
+  await plugin.onload();
+  try {
+    // W2-FA-80: fallback version matches 1.7.0
+    const reg = global.window.__researcherSuiteRegistry.getPlugin("citation-provenance");
+    assert.equal(reg.version, "1.7.0");
+    assert.equal(reg.getHealth().version, "1.7.0");
+
+    // W2-FA-24: settings tab renders without manual <h2>
+    env.log.tab.display();
+    const walk = (n, out = []) => { out.push(n); for (const c of n.children || []) walk(c, out); return out; };
+    assert.equal(walk(env.log.tab.containerEl).some((n) => n.tag === "h2"), false, "Settings tab must not use manual <h2>");
+
+    // W2-FA-68: exportCertificate('md') uses getLeaf('tab') and jumpTo uses getLeaf()
+    await env.log.commands["audit-current-note"].callback();
+    getLeafArgs.length = 0;
+    await plugin.exportCertificate("md");
+    assert.deepEqual(getLeafArgs, [["tab"]], "exportCertificate('md') uses getLeaf('tab')");
+
+    getLeafArgs.length = 0;
+    env.app.workspace.getLeavesOfType = () => [];
+    await plugin.jumpTo({ filePath: "Drafts/Draft.md", line: 3 });
+    assert.deepEqual(getLeafArgs, [[]], "jumpTo uses getLeaf() without boolean overload");
+  } finally {
+    plugin.onunload();
+  }
 });

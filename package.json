@@ -1,8 +1,12 @@
 {
   "name": "obsidian-citation-provenance",
-  "version": "1.2.1",
-  "description": "Citation Provenance Auditor & Claim Guard: verbatim quote, page-locator, reference-list and retraction audit for Obsidian drafts.",
+  "version": "1.7.0",
+  "description": "Audit drafts for verbatim quote accuracy, page locators, missing or orphan references, and retracted sources. Retraction checks (Crossref, OpenAlex) run only when you ask.",
   "main": "main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Asstrole/obsidian-citation-provenance.git"
+  },
   "scripts": {
     "build": "node esbuild.config.mjs",
     "check": "node --check src/core/provenance-core.js",

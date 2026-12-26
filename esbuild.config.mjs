@@ -14,6 +14,8 @@ await esbuild.build({
   format: "cjs",
   platform: "browser",
   target: "es2020",
+  minify: true,
+  keepNames: true,
   external: ["obsidian", "electron", "@codemirror/*", "@lezer/*"],
   banner: { js: "/* Citation Provenance Auditor & Claim Guard (MIT) - bundled build */" },
   outfile: "main.js",

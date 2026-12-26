@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" width="920" height="390" role="img" aria-labelledby="cpa-pipe-title cpa-pipe-desc" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <title id="cpa-pipe-title">Citation Provenance Auditor — Local-First Resolution Pipeline &amp; Opt-In Retraction Shield</title>
-  <desc id="cpa-pipe-desc">Architecture diagram showing that Citation Provenance Auditor requires zero external companion plugins: drafts resolve locally through a 5-tier cascade (Vault PDFs, optional ZotFlow cached PDFs, optional Zotero 7 local API, Literature Notes, and optional ZotFlow highlights) with a 24-entry LRU cache, while Crossref and OpenAlex retraction checks run strictly on demand with DOI-only confirmation.</desc>
+  <desc id="cpa-pipe-desc">Architecture diagram showing that Citation Provenance Auditor requires zero external companion plugins: drafts resolve locally through a 5-tier cascade (Vault PDFs, optional Zotero Desk cached PDFs, optional Zotero 7–10 local API, Literature Notes, and optional Zotero Desk highlights) with a 24-entry LRU cache, while Crossref and OpenAlex retraction checks run strictly on demand with DOI-only confirmation.</desc>
 
   <!-- Outer Frame -->
   <rect width="920" height="390" rx="14" fill="#12151e" stroke="#2c3448" stroke-width="1.2"/>
@@ -29,23 +29,23 @@
       <text x="460" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6ee7b7">STANDALONE</text>
     </g>
 
-    <!-- Tier 2: ZotFlow Cached PDFs -->
+    <!-- Tier 2: Zotero Desk Cached PDFs -->
     <g transform="translate(14, 90)">
       <rect width="512" height="44" rx="8" fill="#1f2536" stroke="#3b455e"/>
       <rect x="10" y="11" width="22" height="22" rx="6" fill="#64748b" fill-opacity="0.22"/>
       <text x="21" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#cbd5e1">2</text>
-      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">ZotFlow Cached PDFs (Local IndexedDB)</text>
-      <text x="42" y="35" font-size="10" fill="#94a3b8">Full printed-page PDF check when ZotFlow is installed · Skipped silently if absent</text>
+      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Zotero Desk Local PDF Cache</text>
+      <text x="42" y="35" font-size="10" fill="#94a3b8">Full printed-page PDF check when Zotero Desk is installed · Skipped silently if absent</text>
       <rect x="430" y="12" width="70" height="19" rx="9.5" fill="#64748b" fill-opacity="0.2" stroke="#64748b" stroke-opacity="0.5"/>
       <text x="465" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#cbd5e1">OPTIONAL</text>
     </g>
 
-    <!-- Tier 3: Zotero 7 Local API -->
+    <!-- Tier 3: Zotero 7–10 Local API -->
     <g transform="translate(14, 142)">
       <rect width="512" height="44" rx="8" fill="#1f2536" stroke="#3b455e"/>
       <rect x="10" y="11" width="22" height="22" rx="6" fill="#64748b" fill-opacity="0.22"/>
       <text x="21" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#cbd5e1">3</text>
-      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Zotero 7 Local API (localhost:23119)</text>
+      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Zotero 7–10 Local API (localhost:23119)</text>
       <text x="42" y="35" font-size="10" fill="#94a3b8">Direct itemKey, citekey, or author+year lookup (/file → /fulltext) · Never leaves PC</text>
       <rect x="430" y="12" width="70" height="19" rx="9.5" fill="#64748b" fill-opacity="0.2" stroke="#64748b" stroke-opacity="0.5"/>
       <text x="465" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#cbd5e1">OPTIONAL</text>
@@ -62,12 +62,12 @@
       <text x="460" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6ee7b7">STANDALONE</text>
     </g>
 
-    <!-- Tier 5: ZotFlow Annotations -->
+    <!-- Tier 5: Zotero Desk Annotations -->
     <g transform="translate(14, 246)">
       <rect width="512" height="44" rx="8" fill="#1f2536" stroke="#3b455e"/>
       <rect x="10" y="11" width="22" height="22" rx="6" fill="#64748b" fill-opacity="0.22"/>
       <text x="21" y="26" text-anchor="middle" font-size="11" font-weight="700" fill="#cbd5e1">5</text>
-      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">ZotFlow Highlight Stream (Cursor Fallback)</text>
+      <text x="42" y="20" font-size="12" font-weight="600" fill="#f1f5f9">Zotero Desk Highlight Stream (Annotation Fallback)</text>
       <text x="42" y="35" font-size="10" fill="#94a3b8">Low-RAM cursor scan skipping trashed items · Misses clearly marked partial</text>
       <rect x="430" y="12" width="70" height="19" rx="9.5" fill="#64748b" fill-opacity="0.2" stroke="#64748b" stroke-opacity="0.5"/>
       <text x="465" y="25" text-anchor="middle" font-size="9.5" font-weight="700" fill="#cbd5e1">OPTIONAL</text>
