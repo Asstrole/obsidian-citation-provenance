@@ -2101,6 +2101,7 @@ class AuditView extends ItemView {
       bentoSvg: renderProvenanceLogoBentoSVG(getCpaUiTheme(root.ownerDocument)),
       title: "Citation Provenance",
       subtitle: isFullTab ? "" : activeSub,
+      pathChip: isFullTab && st.path ? { path: st.path, label: st.isFolder ? st.path.replace(/\/+$/, "") + "/" : st.path, icon: st.isFolder ? "folder" : "file-text" } : null,
       navView: isFullTab ? this : null,
     });
     const headActs = uhead.rightEl;
