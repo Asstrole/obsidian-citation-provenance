@@ -11,7 +11,7 @@
 <img src="docs/layer-badge.svg" height="26" alt="L4 · AUDIT">
 
 <p><strong>Layer 4 · Verbatim Audit &amp; Claim Guard Suite Plugin for Aporia Atelier</strong><br>
-<sub>Obsidian (Desktop &amp; Mobile) · <code>v1.7.0</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/zotero-citation-provenance">Zotero 7–10 Edition</a></sub></p>
+<sub>Obsidian (Desktop &amp; Mobile) · <code>v1.7.0</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/zotero-citation-provenance">Zotero 7–11 Edition</a></sub></p>
 
 <p><sub><a href="https://github.com/Asstrole/obsidian-taxonomy-zotero-sync">L0 · Zotero Desk</a> · <a href="https://github.com/Asstrole/zotero-library-sentinel">L0 · Sentinel</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-notetaker">L1 · Note-Taker</a> · <a href="https://github.com/Asstrole/obsidian-qualitative-studio">L1.5 · Qualitative</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-triage">L2 · Triage</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-constellation">L3 · Constellation</a> · <a href="https://github.com/Asstrole/obsidian-evidence-loom">L3.5 · Loom</a> · <strong>L4 · Provenance</strong> · <a href="https://github.com/Asstrole/obsidian-atelier-organon">L5 · Organon</a> · <a href="https://github.com/Asstrole/obsidian-vault-fleet-sync">Fleet Sync</a> · <a href="https://github.com/Asstrole/aporia-atelier-mcp">MCP</a></sub></p>
 
@@ -34,7 +34,7 @@
 
 Audit academic drafts and synthesis notes in Obsidian for **verbatim quote accuracy**, **page-locator integrity**, **reference-list completeness**, and **retracted-source safety**.
 
-> **Zero hard dependencies · 100% offline by default:** Works completely standalone with **PDFs in your vault**, **Word `.docx` / LibreOffice `.odt` manuscripts**, and/or **Markdown literature notes** on Desktop and Mobile. **Zotero Desk** (Layer 0), **Zotero 7–10**, and legacy **ZotFlow** integrations are **100% optional** — if not installed, they are skipped silently with zero errors or configuration needed.
+> **Zero hard dependencies · 100% offline by default:** Works completely standalone with **PDFs in your vault**, **Word `.docx` / LibreOffice `.odt` manuscripts**, and/or **Markdown literature notes** on Desktop and Mobile. **Zotero Desk** (Layer 0), **Zotero 7–11**, and legacy **ZotFlow** integrations are **100% optional** — if not installed, they are skipped silently with zero errors or configuration needed.
 
 ![Provenance audit sidebar](docs/audit-sidebar.svg)
 
@@ -91,7 +91,7 @@ For each cited work the plugin optionally checks frontmatter in your literature 
 
 1. **PDFs in your vault (standalone)** whose file name contains the author surname and year (or the citekey). Text is read with Obsidian's built-in PDF.js; printed page labels are used when at least half are non-empty and distinct, otherwise a constant header/footer offset is inferred when detected, and otherwise pages are marked unlabeled.
 2. **ZotFlow cached PDFs (optional)** from the local `zotflow-dev` IndexedDB `files` store (full printed-page verification without relying on Zotero's HTTP file redirect). Skipped silently if ZotFlow is not installed.
-3. **Zotero local API (optional)** at `http://localhost:23119` (Zotero 7–10 running on the same computer). Supports direct `zotero://open-pdf/.../<KEY>` lookup, citekey search (`qmode=everything`), and author+year search, trying `/file` first and falling back to `/fulltext` (labeled `Zotero full text (no page numbers)`). Skipped quietly if Zotero is not running.
+3. **Zotero local API (optional)** at `http://localhost:23119` (Zotero 7–11 running on the same computer). Supports direct `zotero://open-pdf/.../<KEY>` lookup, citekey search (`qmode=everything`), and author+year search, trying `/file` first and falling back to `/fulltext` (labeled `Zotero full text (no page numbers)`). Skipped quietly if Zotero is not running.
 4. **Literature notes (standalone)** (default folder `_Literature_Notes`) with structured page markers (`[p. 12]`, `[p. 12 | @citekey]`, `<!-- page: 12 -->`, `## Page 12`) **or** highlight `<span data-annotation="...">` blocks. HTML tags (`<b>`, `<i>`, `<br>`) and Markdown emphasis are stripped before matching.
 5. **ZotFlow annotations (optional)** streamed via cursor from the local `zotflow-dev` database (`record.raw.data`, skipping trashed items; highlights cover only part of a paper, so misses are marked *partial*). Skipped silently if ZotFlow is not installed.
 
@@ -150,7 +150,7 @@ Quote sources (vault PDFs, literature notes and folder, Zotero local API, ZotFlo
 
 ## Limits
 
-- **Zotero `/file` redirect limit:** Zotero 7–10's local `/items/<KEY>/file` endpoint responds with a `302` redirect to a `file://` URI, which Obsidian's `requestUrl()` normally cannot follow. Without a vault PDF or ZotFlow cached PDF, Zotero falls back to unpaged `/fulltext` (`page not checked`).
+- **Zotero `/file` redirect limit:** Zotero 7–11's local `/items/<KEY>/file` endpoint responds with a `302` redirect to a `file://` URI, which Obsidian's `requestUrl()` normally cannot follow. Without a vault PDF or ZotFlow cached PDF, Zotero falls back to unpaged `/fulltext` (`page not checked`).
 - A match is only as good as the text layer: scanned PDFs without OCR can produce false "unverified" results. Check the 🟡 diff and ⚪ cases manually.
 - Quote detection is syntactic. Paraphrase, translation, and claims that a source "supports" an idea are out of scope.
 - Reference matching uses author surname plus year (and citekeys). Group authors and unusual formats may need manual review.
