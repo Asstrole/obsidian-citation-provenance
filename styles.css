@@ -148,6 +148,32 @@ body.theme-light .cpa-cmd-bezel {
   border-top: 1px solid rgba(148, 163, 184, 0.14);
 }
 
+.cpa-view:not(.is-full-tab) .cpa-cert-rail {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cpa-view:not(.is-full-tab) .cpa-cert-rail button.cpa-btn,
+.cpa-view:not(.is-full-tab) .cpa-cert-rail .cpa-btn {
+  padding: 2px 4px;
+  gap: 3px;
+  font-size: 9.4px;
+  letter-spacing: -0.015em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cpa-view:not(.is-full-tab) .cpa-cert-rail .cpa-btn .cpa-btn-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.cpa-view:not(.is-full-tab) .cpa-cert-rail > button.cpa-btn:last-child:nth-child(odd),
+.cpa-view:not(.is-full-tab) .cpa-cert-rail > .cpa-btn:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+
 body.theme-light .cpa-cert-rail {
   border-top-color: rgba(100, 116, 139, 0.18);
 }
