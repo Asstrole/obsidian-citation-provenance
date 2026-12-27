@@ -732,14 +732,14 @@ test("1.2.0: auditFolderDrafts pools shared References.md across chapters", asyn
 
 test("1.2.0: buildAuditFrontmatterSummary follows highest-severity precedence", () => {
   assert.deepEqual(core.buildAuditFrontmatterSummary({ summary: { score: 98, unverified: 0, wrongPage: 0, missingReferences: 0 } }, null, "2026-12-20"), {
-    tct_audit: "pass",
-    tct_audit_score: 98,
-    tct_audit_date: "2026-12-20",
+    audit_status: "pass",
+    audit_score: 98,
+    audit_date: "2026-12-20",
   });
-  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 70, unverified: 1 } }, null, "2026-12-20").tct_audit, "warn");
-  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80, unverified: 1 } }, { summary: { preprintSuperseded: 1 } }, "2026-12-20").tct_audit, "preprint-upgraded");
-  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80 } }, { summary: { concern: 1, preprintSuperseded: 1 } }, "2026-12-20").tct_audit, "concern");
-  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80 } }, { summary: { retracted: 1, concern: 1 } }, "2026-12-20").tct_audit, "retracted");
+  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 70, unverified: 1 } }, null, "2026-12-20").audit_status, "warn");
+  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80, unverified: 1 } }, { summary: { preprintSuperseded: 1 } }, "2026-12-20").audit_status, "preprint-upgraded");
+  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80 } }, { summary: { concern: 1, preprintSuperseded: 1 } }, "2026-12-20").audit_status, "concern");
+  assert.equal(core.buildAuditFrontmatterSummary({ summary: { score: 80 } }, { summary: { retracted: 1, concern: 1 } }, "2026-12-20").audit_status, "retracted");
 });
 
 test("1.3.0: formatSourceLabel renders Zotero Desk Layer 0 PDF and highlight labels", () => {
@@ -964,9 +964,9 @@ test("prepareSource({ pages }), resolveSource alias, computeIntegrityScore(audit
   });
   assert.equal(core.computeIntegrityScore(audit), 100);
   const fm = core.buildAuditFrontmatterSummary(audit, null, { dateISO: "2026-12-23" });
-  assert.equal(fm.tct_audit, "pass");
-  assert.equal(fm.tct_audit_score, 100);
-  assert.equal(fm.tct_audit_date, "2026-12-23");
+  assert.equal(fm.audit_status, "pass");
+  assert.equal(fm.audit_score, 100);
+  assert.equal(fm.audit_date, "2026-12-23");
 });
 
 test("Wave 1 (W1-U-03): parenthetical (@citekey, p. X), multi-source (@a, p. 4; @b, pp. 7–9), and secondary (as cited in @citekey, p. 14) have quotesMissingLocator === 0", async () => {

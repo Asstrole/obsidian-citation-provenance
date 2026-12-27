@@ -168,7 +168,7 @@ function renderProvenanceLogoBentoSVG(theme = "dark") {
 const DEFAULT_SETTINGS = {
   useVaultPdfs: true,
   useZoteroDesk: true,
-  zoteroDeskSidebarLayout: "split-top",
+  zoteroDeskSidebarLayout: "tab",
   useLiteratureNotes: true,
   literatureFolder: "_Literature_Notes",
   useZoteroLocal: true,
@@ -880,7 +880,7 @@ class ProvenancePlugin extends obsidian.Plugin {
     this.addCommand({ id: "audit-docx-or-odt-file", name: "Audit Word (.docx) or LibreOffice (.odt) manuscript", callback: () => this.openDocxAuditModal() });
     this.addCommand({ id: "open-provenance-guide", name: "Open quick guide", callback: () => this.openQuickGuide() });
     this.addCommand({ id: "check-retractions", name: "Check retractions, errata and preprint upgrades (network)", callback: () => this.runShield() });
-    this.addCommand({ id: "write-audit-frontmatter", name: "Save audit status to note frontmatter (tct_audit)", callback: () => this.writeAuditToFrontmatter() });
+    this.addCommand({ id: "write-audit-frontmatter", name: "Save audit status to note frontmatter (audit_status)", callback: () => this.writeAuditToFrontmatter() });
     this.addCommand({ id: "open-sidebar", name: "Open audit sidebar", callback: () => this.activateView() });
     this.addCommand({ id: "export-certificate-md", name: "Export audit certificate (markdown)", callback: () => this.exportCertificate("md") });
     this.addCommand({ id: "export-certificate-csv", name: "Export audit certificate (CSV)", callback: () => this.exportCertificate("csv") });
@@ -1354,14 +1354,30 @@ class ProvenancePlugin extends obsidian.Plugin {
       new Notice("Frontmatter API unavailable in this environment.");
       return false;
     }
+    const pgCore = (typeof globalThis !== "undefined" && globalThis.AporiaPipelineGuideCore) || null;
+    const kStatus = (pgCore && pgCore.resolveFrontmatterKey && pgCore.resolveFrontmatterKey("auditStatus")) || "audit_status";
+    const kScore = (pgCore && pgCore.resolveFrontmatterKey && pgCore.resolveFrontmatterKey("auditScore")) || "audit_score";
+    const kDate = (pgCore && pgCore.resolveFrontmatterKey && pgCore.resolveFrontmatterKey("auditDate")) || "audit_date";
     const fmSummary = core.buildAuditFrontmatterSummary(entry.audit, entry.shield);
+    const statusVal = fmSummary[kStatus] !== undefined ? fmSummary[kStatus] : fmSummary.audit_status;
+    const scoreVal = fmSummary[kScore] !== undefined ? fmSummary[kScore] : fmSummary.audit_score;
+    const dateVal = fmSummary[kDate] !== undefined ? fmSummary[kDate] : fmSummary.audit_date;
     await this.app.fileManager.processFrontMatter(file, (fm) => {
-      fm.tct_audit = fmSummary.tct_audit;
-      fm.tct_audit_score = fmSummary.tct_audit_score;
-      fm.tct_audit_date = fmSummary.tct_audit_date;
+      for (const oldK of ["audit_status", "aporia_audit_status", "tct_audit", "tpt_audit_health"]) {
+        if (oldK !== kStatus && Object.prototype.hasOwnProperty.call(fm, oldK)) delete fm[oldK];
+      }
+      for (const oldK of ["audit_score", "aporia_audit_score", "tct_audit_score"]) {
+        if (oldK !== kScore && Object.prototype.hasOwnProperty.call(fm, oldK)) delete fm[oldK];
+      }
+      for (const oldK of ["audit_date", "aporia_audit_date", "tct_audit_date"]) {
+        if (oldK !== kDate && Object.prototype.hasOwnProperty.call(fm, oldK)) delete fm[oldK];
+      }
+      fm[kStatus] = statusVal;
+      fm[kScore] = scoreVal;
+      fm[kDate] = dateVal;
     });
     const hostDoc = (sourceEl && sourceEl.ownerDocument) || (typeof activeDocument !== "undefined" && activeDocument) || (typeof document !== "undefined" ? document : null);
-    const stampMsg = `Saved Audit Stamp (${fmSummary.tct_audit} · ${fmSummary.tct_audit_score}/100 · ${fmSummary.tct_audit_date}) to ${file.basename}.`;
+    const stampMsg = `Saved Audit Stamp (${statusVal} · ${scoreVal}/100 · ${dateVal}) to ${file.basename}.`;
     if (typeof showWindowAwareNotice === "function") {
       showWindowAwareNotice(hostDoc, stampMsg);
     } else {
@@ -1393,7 +1409,7 @@ class ProvenancePlugin extends obsidian.Plugin {
     let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
     const wasExisting = Boolean(leaf);
     if (!leaf) {
-      const mode = (this.settings && this.settings.zoteroDeskSidebarLayout) || "split-top";
+      const mode = (this.settings && this.settings.zoteroDeskSidebarLayout) || "tab";
       const inspLeaf = mode !== "tab" ? this.findRightSidebarZoteroInspectorLeaf(workspace) : null;
       if (inspLeaf && typeof workspace.createLeafBySplit === "function") {
         leaf = workspace.createLeafBySplit(inspLeaf, "horizontal", mode !== "split-bottom");
@@ -2174,7 +2190,7 @@ class AuditView extends ItemView {
         "save",
         "Save Audit Stamp",
         (ev) => this.plugin.writeAuditToFrontmatter(null, ev && ev.currentTarget),
-        "Write tct_audit status, Integrity Score, and date to note YAML frontmatter for Evidence Loom Pre-Submission Gate"
+        "Write audit_status, audit_score, and audit_date (customizable in YAML Property Map) to note YAML frontmatter for Evidence Loom Pre-Submission Gate"
       );
       btnStamp.addClass("is-stamp-key");
     }
@@ -2797,7 +2813,7 @@ class ProvenanceSettingTab extends PluginSettingTab {
       { id: "useCrossref", name: "Crossref", desc: "Check retractions, errata, and preprint-to-journal links.", type: "toggle" },
       { id: "useOpenAlex", name: "OpenAlex", desc: "Check retraction flags and published versions of preprints.", type: "toggle" },
       { id: "mailto", name: "Contact email for polite API pool", desc: "Optional mailto sent to Crossref and OpenAlex.", type: "text" },
-      { id: "writeAuditFrontmatter", name: "Write tct_audit frontmatter after audits", desc: "Opt-in: write tct_audit, tct_audit_score, and tct_audit_date to audited notes.", type: "toggle" },
+      { id: "writeAuditFrontmatter", name: "Write audit_status frontmatter after audits", desc: "Opt-in: write audit_status, audit_score, and audit_date to audited notes.", type: "toggle" },
       { id: "enableAmbientGutter", name: "Ambient editor citation telemetry & hover PDF loupe", desc: "Show quiet emerald/amber/crimson citation telemetry pills, 1-click page Quick-Fix, and hover source preview in Markdown editors after auditing.", type: "toggle" },
       { id: "certificateFolder", name: "Certificate folder", desc: "Folder where exported audit certificates are saved.", type: "text" },
     ];
@@ -2871,7 +2887,7 @@ class ProvenanceSettingTab extends PluginSettingTab {
     text("Contact email for polite API pool (optional)", "Sent to Crossref and OpenAlex as a mailto parameter if filled in. Empty by default.", "mailto", "you@example.org");
     new Setting(containerEl).setName("Export & suite integration").setHeading();
     toggle("Ambient editor citation telemetry & hover PDF loupe", "Display quiet inline emerald/amber/crimson citation status pills, 1-click page Quick-Fix buttons, and hover source/PDF previews inside Markdown editors.", "enableAmbientGutter");
-    toggle("Write tct_audit frontmatter after audits", "Opt-in: save tct_audit, tct_audit_score, and tct_audit_date into audited note YAML so Taxonomy Constellation and Research Radar show integrity status.", "writeAuditFrontmatter");
+    toggle("Write audit_status frontmatter after audits", "Opt-in: save audit_status, audit_score, and audit_date into audited note YAML so Taxonomy Constellation and Research Radar show integrity status.", "writeAuditFrontmatter");
     tagSet(new Setting(containerEl)
       .setName("Right-sidebar layout with Zotero Desk")
       .setDesc("Automatically split the right sidebar vertically when Zotero Desk Inspector is docked so both stay visible together.")
@@ -2880,7 +2896,7 @@ class ProvenanceSettingTab extends PluginSettingTab {
           .addOption("split-top", "Split above Zotero Desk (Recommended)")
           .addOption("split-bottom", "Split below Zotero Desk")
           .addOption("tab", "Standard right sidebar tab")
-          .setValue(s.zoteroDeskSidebarLayout || "split-top")
+          .setValue(s.zoteroDeskSidebarLayout || "tab")
           .onChange(async (v) => {
             s.zoteroDeskSidebarLayout = v;
             await save();

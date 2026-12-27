@@ -2203,16 +2203,88 @@ async function auditFolderDrafts(drafts, opts) {
   };
 }
 
+
+  const _AA_FM_FALLBACK_DEFAULTS = {
+    citekey: ["citekey", "citationKey", "citation-key", "citation_key", "aporia_citekey"],
+    zoteroKey: ["zotero-key", "zotero_key", "aporia_zotero_key"],
+    readingTier: ["reading_tier", "aporia_reading_tier", "tpt_reading_tier"],
+    thesis: ["thesis", "aporia_thesis", "tpt_thesis"],
+    methods: ["methods", "aporia_methods", "tpt_methods"],
+    findingsCount: ["findings_count", "aporia_findings_count", "tpt_findings_count"],
+    verifiedCount: ["verified_count", "aporia_verified_count", "tpt_verified_count"],
+    slotsUsed: ["slots_used", "aporia_slots_used", "tpt_slots_used", "tpt_slots_covered"],
+    lensAlignment: ["lens_alignment", "aporia_lens_alignment", "tpt_lens_alignment"],
+    openGaps: ["open_gaps", "aporia_open_gaps", "tpt_open_gaps", "tct_open_gaps"],
+    visualBook: ["visual_book", "aporia_visual_book", "tpt_visual_book"],
+    slideDeck: ["slide_deck", "aporia_slide_deck", "tpt_slide_deck"],
+    cluster: ["cluster", "aporia_cluster", "tct_cluster"],
+    studyDesign: ["study_design", "aporia_study_design", "tct_design"],
+    sampleN: ["sample_n", "aporia_sample_n", "tct_sample_n"],
+    maverick: ["maverick", "aporia_maverick", "tct_maverick"],
+    stance: ["stance", "aporia_stance", "tct_stance"],
+    auditStatus: ["audit_status", "aporia_audit_status", "tct_audit", "tpt_audit_health", "audit_health"],
+    auditScore: ["audit_score", "aporia_audit_score", "tct_audit_score"],
+    auditDate: ["audit_date", "aporia_audit_date", "tct_audit_date"],
+  };
+
+  function _aaResolveFmKey(fieldId, overrideMap) {
+    const g = typeof globalThis !== "undefined" ? globalThis : null;
+    if (g && g.AporiaPipelineGuideCore && typeof g.AporiaPipelineGuideCore.resolveFrontmatterKey === "function") {
+      return g.AporiaPipelineGuideCore.resolveFrontmatterKey(fieldId, overrideMap);
+    }
+    const mapSrc = overrideMap || (g && g.__aporiaFrontmatterPropertyMap);
+    const keysObj = mapSrc && typeof mapSrc === "object" ? (mapSrc.keys && typeof mapSrc.keys === "object" ? mapSrc.keys : mapSrc) : null;
+    if (keysObj && typeof keysObj[fieldId] === "string" && keysObj[fieldId].trim()) {
+      return keysObj[fieldId].trim();
+    }
+    const list = _AA_FM_FALLBACK_DEFAULTS[fieldId];
+    return (list && list[0]) || fieldId;
+  }
+
+  function _aaListFmKeys(fieldId, overrideMap) {
+    const g = typeof globalThis !== "undefined" ? globalThis : null;
+    if (g && g.AporiaPipelineGuideCore && typeof g.AporiaPipelineGuideCore.listFrontmatterCandidateKeys === "function") {
+      return g.AporiaPipelineGuideCore.listFrontmatterCandidateKeys(fieldId, overrideMap);
+    }
+    const active = _aaResolveFmKey(fieldId, overrideMap);
+    const base = _AA_FM_FALLBACK_DEFAULTS[fieldId] || [fieldId];
+    const out = [active];
+    for (let i = 0; i < base.length; i++) {
+      if (out.indexOf(base[i]) === -1) out.push(base[i]);
+    }
+    return out;
+  }
+
+  function _aaReadFm(fmObj, fieldId, overrideMap) {
+    if (!fmObj || typeof fmObj !== "object") return undefined;
+    const cands = _aaListFmKeys(fieldId, overrideMap);
+    for (let i = 0; i < cands.length; i++) {
+      const k = cands[i];
+      if (Object.prototype.hasOwnProperty.call(fmObj, k)) {
+        const v = fmObj[k];
+        if (v !== undefined && v !== null && v !== "") return v;
+      }
+    }
+    return undefined;
+  }
+
 /** Canonical Layer 4 -> Layer 2/3 frontmatter summary contract. Highest severity wins. */
-function buildAuditFrontmatterSummary(audit, shield, dateStr) {
+function buildAuditFrontmatterSummary(audit, shield, dateStr, opts) {
   const s = (audit && audit.summary) || {};
   const sh = (shield && shield.summary) || {};
-  let tct_audit = "pass";
-  if ((sh.retracted || 0) > 0) tct_audit = "retracted";
-  else if ((sh.concern || 0) + (sh.erratum || 0) > 0) tct_audit = "concern";
-  else if ((sh.preprintSuperseded || 0) > 0) tct_audit = "preprint-upgraded";
-  else if ((s.unverified || 0) > 0 || (s.wrongPage || 0) > 0 || (s.missingReferences || 0) > 0) tct_audit = "warn";
+  let statusVal = "pass";
+  if ((sh.retracted || 0) > 0) statusVal = "retracted";
+  else if ((sh.concern || 0) + (sh.erratum || 0) > 0) statusVal = "concern";
+  else if ((sh.preprintSuperseded || 0) > 0) statusVal = "preprint-upgraded";
+  else if ((s.unverified || 0) > 0 || (s.wrongPage || 0) > 0 || (s.missingReferences || 0) > 0) statusVal = "warn";
   const score = typeof s.score === "number" ? Math.max(0, Math.min(100, Math.round(s.score))) : 100;
+  const optObj =
+    opts && typeof opts === "object"
+      ? opts
+      : dateStr && typeof dateStr === "object"
+      ? dateStr
+      : null;
+  const propMap = optObj && optObj.propertyMap ? optObj.propertyMap : null;
   const rawDate =
     typeof dateStr === "string"
       ? dateStr
@@ -2220,7 +2292,10 @@ function buildAuditFrontmatterSummary(audit, shield, dateStr) {
       ? (dateStr.dateISO || dateStr.dateStr || dateStr.date || "")
       : "";
   const date = rawDate || new Date().toISOString().slice(0, 10);
-  return { tct_audit, tct_audit_score: score, tct_audit_date: date };
+  const kStatus = _aaResolveFmKey("auditStatus", propMap);
+  const kScore = _aaResolveFmKey("auditScore", propMap);
+  const kDate = _aaResolveFmKey("auditDate", propMap);
+  return { [kStatus]: statusVal, [kScore]: score, [kDate]: date };
 }
 
 // ── M4: Pure-JS PKZIP (.docx / .odt) Manuscript & Zotero Field Extractor ────

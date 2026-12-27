@@ -1,3 +1,18 @@
+const AA_GUIDE_SLICE_DEFINES = {
+  __AA_STRIP_GUIDE_ZOTERO_DESK__: '"1"',
+  __AA_STRIP_GUIDE_TEMPLATE_STUDIO__: '"1"',
+  __AA_STRIP_GUIDE_LIBRARY_SENTINEL__: '"1"',
+  __AA_STRIP_GUIDE_TAXONOMY_NOTETAKER__: '"1"',
+  __AA_STRIP_GUIDE_TAXONOMY_DIGEST__: '"1"',
+  __AA_STRIP_GUIDE_NESTED_TAG_TREE__: '"1"',
+  __AA_STRIP_GUIDE_QUALITATIVE_STUDIO__: '"1"',
+  __AA_STRIP_GUIDE_RESEARCH_RADAR__: '"1"',
+  __AA_STRIP_GUIDE_TAXONOMY_CONSTELLATION__: '"1"',
+  __AA_STRIP_GUIDE_EVIDENCE_LOOM__: '"1"',
+  __AA_STRIP_GUIDE_ATELIER_ORGANON__: '"1"',
+  __AA_STRIP_GUIDE_BLUEPRINT_STUDIO__: '"1"',
+  __AA_STRIP_GUIDE_VAULT_FLEET_SYNC__: '"1"',
+};
 // Bundles src/main.js (added in Milestone M3) plus src/core/*.js into main.js.
 // Obsidian and Electron modules stay external; no Node built-ins are used.
 import fs from "node:fs";
@@ -9,6 +24,7 @@ if (!fs.existsSync("src/main.js")) {
 }
 
 await esbuild.build({
+  define: AA_GUIDE_SLICE_DEFINES,
   entryPoints: ["src/main.js"],
   bundle: true,
   format: "cjs",

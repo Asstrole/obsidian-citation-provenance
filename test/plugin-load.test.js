@@ -225,11 +225,11 @@ for (const rel of ["../src/main.js", "../main.js"]) {
 
     // Opt-in tct_audit frontmatter write-back & Registry integrity lookup (while shield result is active).
     const fmRes = await plugin.writeAuditToFrontmatter();
-    assert.equal(fmRes.tct_audit, "retracted");
-    assert.equal(env.frontmatters.get("Drafts/Draft.md").tct_audit, "retracted");
+    assert.equal(fmRes.audit_status, "retracted");
+    assert.equal(env.frontmatters.get("Drafts/Draft.md").audit_status, "retracted");
     assert.equal(global.window.__researcherSuiteRegistry.getPlugin("citation-provenance").getItemIntegrityStatus("10.9999/retracted.1"), "retracted");
     const lastHist = global.window.__researcherSuiteRegistry.getPlugin("citation-provenance").getLastAuditForFile("Drafts/Draft.md");
-    assert.ok(lastHist && lastHist.frontmatterSummary.tct_audit === "retracted");
+    assert.ok(lastHist && lastHist.frontmatterSummary.audit_status === "retracted");
 
     // Exports.
     await log.commands["export-certificate-md"].callback();
