@@ -2760,6 +2760,24 @@ class ConfirmModal extends Modal {
         sourcePluginName: "Citation Provenance Auditor",
       });
     }
+    if (typeof openStudioGuideModal === "function") {
+      const helpBtn = head.createEl("button", {
+        type: "button",
+        cls: "aa-guide-icon-btn is-compact",
+        attr: {
+          "aria-label": "Open Citation Provenance Retraction Shield Guide",
+          "data-tooltip-position": "bottom",
+        },
+      });
+      if (typeof mountGuideQuestionIcon === "function") mountGuideQuestionIcon(helpBtn, 13);
+      else helpBtn.textContent = "?";
+      helpBtn.addEventListener("click", () => {
+        openStudioGuideModal(this.app, "citation-provenance", {
+          initialTab: "retraction-loop",
+          sourceEl: helpBtn,
+        });
+      });
+    }
     appendCpaAporiaAtelierMark(head, "Citation Provenance Auditor", { iconOnly: true, inModal: true });
     this.contentEl.createEl("p", { text: `This sends ${this.count} DOI(s) from the audited note to ${this.hosts.join(" and ")}. Only DOIs are sent. No note text leaves your device.` });
     new Setting(this.contentEl)
@@ -2919,7 +2937,7 @@ class ProvenanceSettingTab extends PluginSettingTab {
 module.exports = ProvenancePlugin;
 module.exports.default = ProvenancePlugin;
 
-function renderCpaModalHeader(modal, titleText) {
+function renderCpaModalHeader(modal, titleText, opts = {}) {
   const box = modal.contentEl;
   modal.modalEl.addClass("cpa-branded-modal");
   if (modal.titleEl && modal.titleEl.parentElement) {
@@ -2937,6 +2955,24 @@ function renderCpaModalHeader(modal, titleText) {
       compact: true,
       sourcePluginId: "citation-provenance",
       sourcePluginName: titleText,
+    });
+  }
+  if (!opts.hideHelp && !/Guide/i.test(String(titleText || "")) && typeof openStudioGuideModal === "function") {
+    const helpBtn = head.createEl("button", {
+      type: "button",
+      cls: "aa-guide-icon-btn is-compact",
+      attr: {
+        "aria-label": `Open Citation Provenance Guide (${titleText})`,
+        "data-tooltip-position": "bottom",
+      },
+    });
+    if (typeof mountGuideQuestionIcon === "function") mountGuideQuestionIcon(helpBtn, 13);
+    else helpBtn.textContent = "?";
+    helpBtn.addEventListener("click", () => {
+      openStudioGuideModal(modal.app, "citation-provenance", {
+        initialTab: opts.helpTab || (/docx|odt|Draft/i.test(String(titleText || "")) ? "docx-formats" : "verbatim-cascade"),
+        sourceEl: helpBtn,
+      });
     });
   }
   appendCpaAporiaAtelierMark(head, titleText, { iconOnly: true, inModal: true });
