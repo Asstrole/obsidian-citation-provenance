@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.1] - 2026-12-28
+
+- Collapsed right-sidebar `0px` ghost-scrollbar fix, zero-`:has()` shared header CSS deduplication, 160 ms fast tooltips, 2-tier Aporia Orbs & unified L0-L5 Orb menu, and `[?]` modal help parity.
+
 ## [1.7.0] - 2026-12-25
 
 - **8-Lamp `filterFindings` Parity, Modal Header Guard & Shared-Core Sync (`2026-12-26`):** Fixed `filterFindings` in `provenance-core.js` so all `8` status filter keys (`exact`, `variance`, `wrong-page`, `no-page`, `unverified`, `missing-ref`, `orphan-ref`, `retracted`) filter accurately, guarded modal header insertion via `aaMark.parentNode.insertBefore`, and synced `irb-shield-core.js` and shared guide/header modules.
