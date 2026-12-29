@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.3] - 2026-12-29
+
+- Host-window focus activation on incoming Zotero Desktop → Obsidian `obsidian://aporia-atelier` deep links (`pipeline-guide-ui.js` v9).
+
 ## [1.7.2] - 2026-12-29
 
 - Universal `obsidian://aporia-atelier` cross-platform deep-link protocol bridge from Zotero Desktop with automatic multi-plugin ownership failover.
