@@ -24,7 +24,7 @@ npm run build
 - Keep `src/core/provenance-core.js` pure JavaScript and byte-identical (`cmp -s`) with `zotero-citation-provenance`.
 - All Crossref and OpenAlex retraction lookups must run via `requestUrl()` strictly after explicit user action and confirmation, transmitting bare DOIs only (zero note prose).
 - Keep `isDesktopOnly: false` and avoid `!important`, `text-decoration`, or raw `innerHTML`.
-- **Shared Module Byte-Parity (`cmp -s`):** Shared pure-JS cores and cross-app `pipeline-guide-*` modules across the 16-repository Aporia Atelier suite must remain byte-identical across every consuming repository and pass all unit tests + Zero-PII checks before opening a pull request.
+- **Shared Module Byte-Parity (`cmp -s`):** Shared pure-JS cores and cross-app `pipeline-guide-*` modules across the 18-repository Aporia Atelier suite must remain byte-identical across every consuming repository and pass all unit tests + Zero-PII checks before opening a pull request.
 
 ## Pull Requests
 

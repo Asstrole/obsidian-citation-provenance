@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.4] - 2026-12-29
+
+- Synced 18-repository Pipeline Guide & Suite Doctor catalog, retired redundant sidebar `[Apps ▾]` chips in favor of Row-2 far-right `[▾]` collapse twirl, added `.mod-top` frameless window-controls clearance, universal right-sidebar expand/collapse toggles, and suite-wide Aporia Violet scrollbars.
+
 ## [1.7.3] - 2026-12-29
 
 - Host-window focus activation on incoming Zotero Desktop → Obsidian `obsidian://aporia-atelier` deep links (`pipeline-guide-ui.js` v9).
