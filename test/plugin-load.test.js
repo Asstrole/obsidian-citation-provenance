@@ -537,8 +537,8 @@ test("Wave 2 Hardening: W2-FA-24 (no manual h2), W2-FA-68 (no boolean getLeaf), 
   try {
     // W2-FA-80: fallback version matches 1.7.0
     const reg = global.window.__researcherSuiteRegistry.getPlugin("citation-provenance");
-    assert.equal(reg.version, "1.7.1");
-    assert.equal(reg.getHealth().version, "1.7.1");
+    assert.equal(reg.version, "1.7.2");
+    assert.equal(reg.getHealth().version, "1.7.2");
 
     // W2-FA-24: settings tab renders without manual <h2>
     env.log.tab.display();

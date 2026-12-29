@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.2] - 2026-12-29
+
+- Universal `obsidian://aporia-atelier` cross-platform deep-link protocol bridge from Zotero Desktop with automatic multi-plugin ownership failover.
+
 ## [1.7.1] - 2026-12-28
 
 - Collapsed right-sidebar `0px` ghost-scrollbar fix, zero-`:has()` shared header CSS deduplication, 160 ms fast tooltips, 2-tier Aporia Orbs & unified L0-L5 Orb menu, and `[?]` modal help parity.

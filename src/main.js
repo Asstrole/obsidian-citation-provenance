@@ -1185,7 +1185,7 @@ class ProvenancePlugin extends obsidian.Plugin {
         ? reg.register
         : null;
     if (!registerFn) return;
-    const ver = (this.manifest && this.manifest.version) || "1.7.1";
+    const ver = (this.manifest && this.manifest.version) || "1.7.2";
     const descriptor = {
       id: "citation-provenance",
       name: "Citation Provenance Auditor",
