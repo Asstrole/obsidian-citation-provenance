@@ -2608,7 +2608,7 @@ function extractManuscriptFromDocxOrOdt(bytes, filename) {
   if (allNames.some((n) => /(?:^|\/)project\.qde$/i.test(n) || /\.qdc$/i.test(n)) || /\.qdpx$/i.test(String(filename || ""))) {
     throw new Error("Unsupported archive: expected word/document.xml (.docx) or content.xml (.odt) — this is a REFI-QDA qualitative project (.qdpx). Open it in Qualitative Studio → REFI-QDA (.qdpx).");
   }
-  if (allNames.some((n) => /(?:^|\/)00_START_HERE\.md$/i.test(n) || /Methodology_Pack\.md$/i.test(n) || /06_Study_Chronicle\//i.test(n))) {
+  if (allNames.some((n) => /(?:^|\/)(?:00_Contents|Contents|00_START_HERE|00_SHARE_KIT_MANIFEST)\.md$/i.test(n) || /Methodology_Pack\.md$/i.test(n) || /06_Study_Chronicle\//i.test(n))) {
     throw new Error("Unsupported archive: expected word/document.xml (.docx) or content.xml (.odt) — this is an Aporia Atelier Colleague Share Kit (.zip). Open it in Command Center → Share & Diff.");
   }
   throw new Error("Unsupported archive: expected word/document.xml (.docx) or content.xml (.odt)");
