@@ -2546,6 +2546,21 @@ class AuditView extends ItemView {
             const srcFile = this.plugin.app.vault.getAbstractFileByPath(r.sourcePath);
             if (srcFile instanceof TFile) this.plugin.app.workspace.getLeaf("tab").openFile(srcFile);
           });
+          if (typeof PipelineGuideUI.pairButtonWithDualOpenPopout === "function") {
+            const cluster = PipelineGuideUI.pairButtonWithDualOpenPopout(
+              openBtn,
+              () => {
+                if (typeof PipelineGuideUI.openObsidianFileTarget === "function") {
+                  void PipelineGuideUI.openObsidianFileTarget(this.plugin.app, r.sourcePath, { newWindow: true });
+                } else {
+                  const srcFile = this.plugin.app.vault.getAbstractFileByPath(r.sourcePath);
+                  if (srcFile instanceof TFile) this.plugin.app.workspace.getLeaf("window").openFile(srcFile);
+                }
+              },
+              { title: `Open ${r.sourcePath} in a floating pop-out window` }
+            );
+            if (cluster) cluster.addEventListener("click", (ev) => ev.stopPropagation());
+          }
         }
         if (r.zoteroUrl) {
           const deskApi = this.plugin.getZoteroDeskApi();
@@ -2565,6 +2580,17 @@ class AuditView extends ItemView {
               const ok = await deskApi.openPdfInReaderTab(targetUrl, "split-right");
               if (!ok) openExternal();
             });
+            if (typeof PipelineGuideUI.pairButtonWithDualOpenPopout === "function") {
+              const pdfCluster = PipelineGuideUI.pairButtonWithDualOpenPopout(
+                pdfBtn,
+                async () => {
+                  const ok = await deskApi.openPdfInReaderTab(targetUrl, "window");
+                  if (!ok) openExternal();
+                },
+                { title: "Open PDF in a floating Zotero Desk Reader pop-out window" }
+              );
+              if (pdfCluster) pdfCluster.addEventListener("click", (ev) => ev.stopPropagation());
+            }
             const zBtn = cardActs.createEl("button", { type: "button", cls: "cpa-mini-btn", text: "Zotero ↗", attr: { "aria-label": "Open item externally in Zotero Desktop" } });
             zBtn.addEventListener("click", (ev) => {
               if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();

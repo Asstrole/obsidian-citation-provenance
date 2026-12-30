@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.9] - 2026-12-31
+
+- Dual-Open ([Open source | ⧉] & [Open PDF | ⧉]) pop-out window clusters across audited claim cards, plus atomic .tmp/.bak cross-session Atelier Cart persistence.
+
 ## [1.7.8] - 2026-12-30
 
 - Universal [🛒] Share Kit 8-stage Coverage Annunciator & 6-Bay Package Builder Cockpit Bridge, itemized 00_Contents.md archive guard & reader's guide, and letter/digit/camelCase IRB Shield hardening.
