@@ -1818,8 +1818,16 @@ class ProvenancePlugin extends obsidian.Plugin {
       await triage.stageAssetsInShareKit(clean, { openDrawer });
       return true;
     }
+    if (PipelineGuideUI && typeof PipelineGuideUI.stageUniversalShareKitAssets === "function") {
+      const uRes = await PipelineGuideUI.stageUniversalShareKitAssets(this.app, clean, {
+        openDrawer,
+        sourceLabel: "Citation Provenance",
+        stageId: "l4",
+      });
+      return Boolean(uRes && uRes.ok);
+    }
     const hostDoc = (sourceEl && sourceEl.ownerDocument) || (typeof activeDocument !== "undefined" && activeDocument) || (typeof document !== "undefined" ? document : null);
-    const msg = `Saved to ${clean[0]}. Enable Taxonomy Triage to stage directly into the Colleague Share Kit Cart.`;
+    const msg = `Saved to ${clean[0]} and ready for Colleague Share Kit staging.`;
     if (typeof showWindowAwareNotice === "function") {
       showWindowAwareNotice(hostDoc, msg);
     } else {
