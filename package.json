@@ -1,6 +1,6 @@
 {
   "name": "obsidian-citation-provenance",
-  "version": "1.7.6",
+  "version": "1.7.7",
   "description": "Audit drafts for verbatim quote accuracy, page locators, missing or orphan references, and retracted sources. Retraction checks (Crossref, OpenAlex) run only when you ask.",
   "main": "main.js",
   "repository": {
