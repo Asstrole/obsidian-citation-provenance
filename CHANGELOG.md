@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.8] - 2026-12-30
+
+- Universal [🛒] Share Kit 8-stage Coverage Annunciator & 6-Bay Package Builder Cockpit Bridge, itemized 00_Contents.md archive guard & reader's guide, and letter/digit/camelCase IRB Shield hardening.
+
 ## [1.7.7] - 2026-12-30
 
 - Upgraded shared Aporia Atelier chart stage engine with inline pan/zoom HUD, full-screen Pop-Out Chart Lightbox (Slate/Paper toggle, .svg & 2x .png export), and Universal Share Kit staging.
