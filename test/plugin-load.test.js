@@ -16,19 +16,37 @@ class El {
     this.textContent = (opts && opts.text) || "";
     this.listeners = {};
     this.attrs = {};
+    this.style = {};
+    this.classList = {
+      add: (...cs) => cs.forEach((c) => c && this.classes.add(c)),
+      remove: (...cs) => cs.forEach((c) => this.classes.delete(c)),
+      toggle: (c, force) => {
+        const on = force === undefined ? !this.classes.has(c) : Boolean(force);
+        if (on) this.classes.add(c);
+        else this.classes.delete(c);
+        return on;
+      },
+      contains: (c) => this.classes.has(c),
+    };
   }
+  get className() { return [...this.classes].join(" "); }
+  set className(v) { this.classes = new Set(String(v || "").split(/\s+/).filter(Boolean)); }
   createDiv(o) { return this.createEl("div", o); }
   createSpan(o) { return this.createEl("span", o); }
   createEl(tag, o) { const e = new El(tag, o); this.children.push(e); return e; }
   appendChild(c) { this.children.push(c); return c; }
   setAttribute(k, v) { this.attrs[k] = v; }
   addClass(c) { this.classes.add(c); }
+  removeClass(c) { this.classes.delete(c); }
   empty() { this.children = []; }
   addEventListener(n, f) { (this.listeners[n] = this.listeners[n] || []).push(f); }
   click() { (this.listeners.click || []).forEach((f) => f()); }
   all(cls, out = []) { if (this.classes.has(cls)) out.push(this); this.children.forEach((c) => c.all(cls, out)); return out; }
 }
-global.activeDocument = global.document = { createElementNS: (ns, tag) => new El(tag) };
+global.activeDocument = global.document = {
+  createElement: (tag) => new El(tag),
+  createElementNS: (_ns, tag) => new El(tag),
+};
 global.window = { indexedDB: undefined };
 
 const FLAWED = [
@@ -69,7 +87,7 @@ function buildEnv() {
   }
   class ItemView { constructor(leaf) { this.leaf = leaf; this.contentEl = new El("div"); } }
   class Modal { constructor(app) { this.app = app; this.contentEl = new El("div"); } open() { this.onOpen(); } close() { this.onClose && this.onClose(); } setTitle() {} }
-  class Setting { constructor() {} setName() { return this; } setDesc() { return this; } setHeading() { return this; } addToggle(f) { f({ setValue() { return this; }, onChange() { return this; } }); return this; } addText(f) { f({ setPlaceholder() { return this; }, setValue() { return this; }, onChange() { return this; } }); return this; } addSlider(f) { f({ setLimits() { return this; }, setValue() { return this; }, setDynamicTooltip() { return this; }, onChange() { return this; } }); return this; } addDropdown(f) { f({ addOption() { return this; }, setValue() { return this; }, onChange() { return this; } }); return this; } addButton(f) { f({ setButtonText() { return this; }, setCta() { return this; }, onClick() { return this; } }); return this; } }
+  class Setting { constructor(parent) { this.settingEl = parent && typeof parent.createDiv === "function" ? parent.createDiv({ cls: "setting-item" }) : new El("div"); this.controlEl = this.settingEl.createDiv({ cls: "setting-item-control" }); this.nameEl = this.settingEl.createDiv({ cls: "setting-item-name" }); this.dataset = {}; this.settingEl.dataset = {}; } setName(n) { this.nameEl.textContent = String(n || ""); return this; } setDesc() { return this; } setHeading() { return this; } addToggle(f) { f({ setValue() { return this; }, onChange() { return this; } }); return this; } addText(f) { f({ setPlaceholder() { return this; }, setValue() { return this; }, onChange() { return this; } }); return this; } addSlider(f) { f({ setLimits() { return this; }, setValue() { return this; }, setDynamicTooltip() { return this; }, onChange() { return this; } }); return this; } addDropdown(f) { f({ addOption() { return this; }, setValue() { return this; }, onChange() { return this; } }); return this; } addButton(f) { f({ setButtonText() { return this; }, setCta() { return this; }, onClick() { return this; } }); return this; } }
   class PluginSettingTab { constructor(app, p) { this.app = app; this.containerEl = new El("div"); } }
   class Notice { constructor(m) { log.notices.push(m); } }
 
@@ -194,7 +212,9 @@ for (const rel of ["../src/main.js", "../main.js"]) {
     assert.equal(toolbarBtns.length, 8);
     assert.ok(toolbarBtns.some((b) => b.children.some((c) => c.textContent === "Save Audit Stamp" || c.textContent === "🎁 + Share Kit")));
     assert.equal(view.contentEl.all("aa-guide-icon-btn").length, 1);
-    assert.equal(view.contentEl.all("cpa-pill").length, 6);
+    assert.equal(view.contentEl.all("cpa-lamp").length, 8);
+    assert.equal(view.contentEl.all("cpa-all-reset-key").length, 1);
+    assert.equal(view.contentEl.all("cpa-pill").length, 0);
     assert.equal(view.contentEl.all("cpa-ring-num").length, 1);
     const regPlug = global.window.__researcherSuiteRegistry && global.window.__researcherSuiteRegistry.getPlugin("citation-provenance");
     assert.ok(regPlug, "registers on __researcherSuiteRegistry");

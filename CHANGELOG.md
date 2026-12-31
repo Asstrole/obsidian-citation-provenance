@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.10] - 2027-01-01
+
+- Unified Citation Provenance masthead naming parity with Zotero, 100% Wayland zero-<select> custom Avionics selectors, 4-Archetype Avionics de-pilling across claim cards & annunciators, and 41-module in-suite Component Picker parity.
+
 ## [1.7.9] - 2026-12-31
 
 - Dual-Open ([Open source | ⧉] & [Open PDF | ⧉]) pop-out window clusters across audited claim cards, plus atomic .tmp/.bak cross-session Atelier Cart persistence.

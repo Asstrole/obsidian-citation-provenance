@@ -14,6 +14,11 @@ const {
   renderUnifiedHeader,
   showWindowAwareNotice,
   getObsidianChronicleRuntime,
+  createAvionicsSelect,
+  replaceSettingDropdownWithAvionicsSelect,
+  renderSemicircularAvionicsGaugeSvg,
+  mountAvionicsSvg,
+  bindObsidianShareKitToggle,
 } = PipelineGuideUI;
 
 const { ItemView, Modal, Notice, Setting, PluginSettingTab, MarkdownView, TFile, TFolder, normalizePath, requestUrl, loadPdfJs, setIcon } = obsidian;
@@ -1836,6 +1841,46 @@ class ProvenancePlugin extends obsidian.Plugin {
     return false;
   }
 
+  async buildShareKitCertificateAssets() {
+    if (!this.state.audit) return [];
+    let scrubIrb;
+    try {
+      scrubIrb = await this.loadVaultIrbScrubberFailClosed();
+    } catch (irbErr) {
+      new Notice(`⛔ Blocked certificate staging: ${(irbErr && irbErr.message) || irbErr}`, 7000);
+      return [];
+    }
+    const rawBase = (this.state.path || "Draft").split("/").pop().replace(/\.md$/i, "");
+    const base = scrubIrb(rawBase).replace(/[<>:"/\\|?*\x00-\x1F]+/g, "_").trim() || "Draft";
+    const slug = base.replace(/[^A-Za-z0-9._-]+/g, "_");
+    const date = new Date().toISOString().slice(0, 10);
+    const meta = { note: scrubIrb(this.state.path || ""), date, pluginVersion: (this.manifest && this.manifest.version) || "1.7.9" };
+    const mdBody = scrubIrb(core.buildCertificateMarkdown(this.state.audit, this.state.shield, meta));
+    const csvBody = scrubIrb(core.buildCertificateCsv(this.state.audit, this.state.shield));
+    return [
+      {
+        id: `virtual:cpa_cert_md_${slug}`,
+        fileName: `Provenance_Certificate_${slug}_${date}.md`,
+        title: `Provenance Certificate (.md) — ${base}`,
+        ext: ".md",
+        stageId: "l4",
+        sourceLabel: "Citation Provenance",
+        content: mdBody,
+        tags: ["#citation-provenance", "#provenance-certificate"],
+      },
+      {
+        id: `virtual:cpa_cert_csv_${slug}`,
+        fileName: `Provenance_Certificate_${slug}_${date}.csv`,
+        title: `Provenance Matrix (.csv) — ${base}`,
+        ext: ".csv",
+        stageId: "l4",
+        sourceLabel: "Citation Provenance",
+        content: csvBody,
+        tags: ["#citation-provenance", "#provenance-certificate"],
+      },
+    ];
+  }
+
   async exportCertificatesToShareKit(kind = "both", sourceEl = null) {
     if (!this.state.audit) {
       new Notice("Run an audit first before staging Provenance Certificates.");
@@ -2048,7 +2093,7 @@ function renderCpaSuiteIconDock(host, app, selfTarget) {
     { target: "research-radar", pluginId: "taxonomy-pdf-triage", viewTypes: ["taxonomy-research-radar"], icon: "radar", tone: "radar", label: "Research Radar", tip: "L2 · Taxonomy Triage — Open Research Radar", run: () => { const p = plugins["taxonomy-pdf-triage"]; if (p && typeof p.activateResearchRadarView === "function") return p.activateResearchRadarView(); execCmd("taxonomy-pdf-triage:open-research-radar"); } },
     { target: "taxonomy-constellation", pluginId: "taxonomy-constellation", viewTypes: ["taxonomy-constellation-view"], icon: "sparkles", tone: "constellation", label: "Taxonomy Constellation", tip: "L3 · Taxonomy Constellation — Open Visual Literature Canvas", run: () => { const p = plugins["taxonomy-constellation"]; if (p && typeof p.activateView === "function") return p.activateView(); execCmd("taxonomy-constellation:open-constellation"); } },
     { target: "evidence-loom", pluginId: "evidence-loom", viewTypes: ["evidence-loom-workspace", "evidence-loom-view"], icon: "layers", tone: "loom", label: "Evidence Loom", tip: "L3.5 · Evidence Loom — Open Manuscript Outliner", run: () => { const p = plugins["evidence-loom"]; if (p && typeof p.activateView === "function") return p.activateView(); execCmd("evidence-loom:open-evidence-loom"); } },
-    { target: "citation-provenance", pluginId: "citation-provenance", viewTypes: [VIEW_TYPE], icon: "shield-check", tone: "shield", label: "Citation Provenance Auditor", tip: "L4 · Citation Provenance Auditor — Open Audit Sidebar", run: (btn) => { const p = plugins["citation-provenance"]; if (p && typeof p.activateView === "function") return p.activateView(btn); execCmd("citation-provenance:open-sidebar"); } },
+    { target: "citation-provenance", pluginId: "citation-provenance", viewTypes: [VIEW_TYPE], icon: "shield-check", tone: "shield", label: "Citation Provenance", tip: "L4 · Citation Provenance — Open Audit Sidebar", run: (btn) => { const p = plugins["citation-provenance"]; if (p && typeof p.activateView === "function") return p.activateView(btn); execCmd("citation-provenance:open-sidebar"); } },
     { target: "atelier-organon", pluginId: "atelier-organon", viewTypes: ["atelier-organon-view"], icon: "compass", tone: "organon", label: "Atelier Organon", tip: "L5 · Atelier Organon — Open AI Workbench", run: () => { const p = plugins["atelier-organon"]; if (p && typeof p.activateView === "function") return p.activateView(); execCmd("atelier-organon:open-workbench"); } },
     { target: "vault-fleet-sync", pluginId: "vault-fleet-sync", viewTypes: ["vault-fleet-matrix-view"], icon: "folder-sync", tone: "fleet", label: "Vault Fleet Sync", tip: "L5 · Vault Fleet Sync — Open Fleet Matrix", run: () => { const p = plugins["vault-fleet-sync"]; if (p && typeof p.activateMatrixView === "function") return p.activateMatrixView(); execCmd("vault-fleet-sync:open-fleet-matrix"); } },
   ];
@@ -2142,13 +2187,13 @@ class AuditView extends ItemView {
     if (isFullTab && typeof appendBetaBadge === "function") {
       appendBetaBadge(headActs, this.app, {
         sourcePluginId: "citation-provenance",
-        sourcePluginName: "Citation Provenance Auditor",
+        sourcePluginName: "Citation Provenance",
       });
     }
     appendSuiteDoctorButton(headActs, this.app, {
       compact: true,
       sourcePluginId: "citation-provenance",
-      sourcePluginName: "Citation Provenance Auditor",
+      sourcePluginName: "Citation Provenance",
     });
     const guideBtn = headActs.createEl("button", {
       type: "button",
@@ -2160,7 +2205,7 @@ class AuditView extends ItemView {
       obsidian.setTooltip(guideBtn, "Open Citation Provenance 60-Second Guide");
     }
     guideBtn.addEventListener("click", () => this.plugin.openQuickGuide(guideBtn));
-    appendCpaAporiaAtelierMark(headActs, "Citation Provenance Auditor", { iconOnly: true, pushedRight: false });
+    appendCpaAporiaAtelierMark(headActs, "Citation Provenance", { iconOnly: true, pushedRight: false });
     if (isFullTab) {
       const moreBtn = headActs.createEl("button", { type: "button", cls: "aa-ws-nav-btn", attr: { "aria-label": "More options" } });
       if (typeof obsidian.setIcon === "function") obsidian.setIcon(moreBtn, "more-vertical");
@@ -2170,7 +2215,7 @@ class AuditView extends ItemView {
           openWorkspaceMoreMenu(this.app, this, ev, {
             anchorEl: moreBtn,
             sourcePluginId: "citation-provenance",
-            sourcePluginName: "Citation Provenance Auditor",
+            sourcePluginName: "Citation Provenance",
             onOpenGuide: () => this.plugin.openQuickGuide(moreBtn),
           });
         }
@@ -2193,14 +2238,37 @@ class AuditView extends ItemView {
     this.button(certDeck, "file-text", "Certificate (.md)", () => this.plugin.exportCertificate("md"), "Export Markdown Academic Integrity & Provenance Certificate");
     this.button(certDeck, "table", "Certificate (.csv)", () => this.plugin.exportCertificate("csv"), "Export CSV line-by-line provenance ledger");
     if (st.audit) {
-      const btnKit = this.button(
-        certDeck,
-        "gift",
-        "🎁 + Share Kit",
-        (ev) => this.plugin.exportCertificatesToShareKit("both", ev && ev.currentTarget),
-        "Export .md and .csv Provenance Certificates and stage directly into the Colleague Share Kit Cart"
-      );
-      btnKit.addClass("is-kit-key");
+      const rawBase = String(st.path || "Draft").split("/").pop().replace(/\.md$/i, "");
+      const slug = (rawBase.replace(/[<>:"/\\|?*\x00-\x1F]+/g, "_").trim() || "Draft").replace(/[^A-Za-z0-9._-]+/g, "_");
+      const mdId = `virtual:cpa_cert_md_${slug}`;
+      const csvId = `virtual:cpa_cert_csv_${slug}`;
+      if (typeof bindObsidianShareKitToggle === "function") {
+        const btnKit = certDeck.createEl("button", {
+          type: "button",
+          cls: "cpa-btn is-kit-key",
+          text: "🎁 + Share Kit",
+        });
+        bindObsidianShareKitToggle(btnKit, this.app, {
+          labelIdle: "🎁 + Share Kit",
+          labelLoaded: "✓ Share Kit",
+          tipIdle: "Export .md and .csv Provenance Certificates and stage directly into the Colleague Share Kit Cart",
+          tipLoaded: "Provenance Certificates staged in Colleague Share Kit — click again to unload",
+          matchItem: (it) => Boolean(it && (it.id === mdId || it.id === csvId)),
+          buildAssets: () => this.plugin.buildShareKitCertificateAssets(),
+          sourcePluginId: "citation-provenance",
+          sourcePluginName: "Citation Provenance",
+          stageId: "l4",
+        });
+      } else {
+        const btnKit = this.button(
+          certDeck,
+          "gift",
+          "🎁 + Share Kit",
+          (ev) => this.plugin.exportCertificatesToShareKit("both", ev && ev.currentTarget),
+          "Export .md and .csv Provenance Certificates and stage directly into the Colleague Share Kit Cart"
+        );
+        btnKit.addClass("is-kit-key");
+      }
     }
     if (!st.isFolder && !st.isDemo && st.audit) {
       const btnStamp = this.button(
@@ -2445,29 +2513,34 @@ class AuditView extends ItemView {
     microConsole.createSpan({ cls: "cpa-console-msg", text: consoleParts.join(" · ") });
 
     const rows = core.collectFindings(st.audit, st.shield);
-    const counts = core.filterCounts(rows);
-    const pills = root.createDiv({ cls: "cpa-pills" });
-    for (const f of core.FILTERS) {
-      const cnt = counts[f.id] || 0;
-      const p = pills.createEl("button", {
-        type: "button",
-        cls: "cpa-pill" + (st.filter === f.id ? " is-active" : "") + (cnt === 0 && f.id !== "all" ? " is-zero" : ""),
-        text: `${f.label} (${cnt})`,
-      });
-      p.addEventListener("click", () => {
-        st.filter = f.id;
-        this.render();
-      });
-    }
+    const isAllFilter = st.filter === "all";
+    const allResetBtn = microConsole.createEl("button", {
+      type: "button",
+      cls: "cpa-all-reset-key" + (isAllFilter ? " is-active" : ""),
+      text: `ALL (${rows.length})`,
+      attr: {
+        "aria-pressed": isAllFilter ? "true" : "false",
+        "aria-label": `Show all ${rows.length} findings across all 8 annunciator lamps`,
+        "data-tooltip-position": "top",
+      },
+    });
+    allResetBtn.addEventListener("click", () => {
+      st.filter = "all";
+      this.render();
+    });
 
     const customFilterLabels = {
       verified: "Exact Verbatim Matches",
       variance: "Minor Variances",
+      page: "Wrong Page & Missing Locators",
       "page-or-locator": "Wrong Page & Missing Locators",
+      unverified: "Unverified & Uncited Quotes",
       "unverified-all": "Unverified & Uncited Quotes",
+      missing: "Missing & Orphan References",
       "missing-only": "Missing References",
       orphan: "Orphan References",
       unavailable: "Unavailable Local Sources",
+      retractions: "Retractions & DOI Flags",
       "retracted-only": "Retracted DOIs",
     };
     if (customFilterLabels[st.filter]) {
@@ -2713,7 +2786,9 @@ class AuditView extends ItemView {
 
   ring(parent, score, summary = null) {
     const doc = parent.ownerDocument || activeDocument;
-    const wrap = parent.createDiv({ cls: "cpa-ring" });
+    const theme = getCpaUiTheme(doc);
+    const isLight = theme === "light";
+    const wrap = parent.createDiv({ cls: "cpa-ring is-arc-gauge" });
     const totalChecks = summary ? (summary.quotesChecked || 0) + (summary.uniqueCitations || 0) + (summary.referenceEntries || 0) : 1;
     const isUnverifiedOnly = Boolean(
       summary &&
@@ -2724,38 +2799,43 @@ class AuditView extends ItemView {
             (summary.missingReferences || 0) === 0 &&
             (summary.orphanReferences || 0) === 0))
     );
-    const svg = doc.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("viewBox", "0 0 48 48");
-    const mk = (cls, rVal, extra) => {
-      const c = doc.createElementNS(SVG_NS, "circle");
-      c.setAttribute("cx", "24");
-      c.setAttribute("cy", "24");
-      c.setAttribute("r", String(rVal));
-      c.setAttribute("class", cls);
-      for (const [k, v] of Object.entries(extra || {})) c.setAttribute(k, v);
-      svg.appendChild(c);
-    };
-    mk("cpa-ring-ticks", 22, { "stroke-dasharray": "1.2 4.56" });
-    const circ = 2 * Math.PI * 18;
-    mk("cpa-ring-bg", 18);
+    const st = this.plugin && this.plugin.state;
+    const hasRet = Boolean(st && st.shield && st.shield.summary && (st.shield.summary.retracted || 0) > 0);
+    const toneCls = isUnverifiedOnly ? "is-na" : hasRet ? "is-bad" : score >= 90 ? "is-good" : score >= 60 ? "is-mid" : "is-bad";
+    const accentHex = isUnverifiedOnly
+      ? (isLight ? "#64748b" : "#94a3b8")
+      : hasRet || score < 60
+        ? (isLight ? "#dc2626" : "#f87171")
+        : score >= 90
+          ? (isLight ? "#059669" : "#34d399")
+          : (isLight ? "#d97706" : "#fbbf24");
+    const displayVal = isUnverifiedOnly ? "N/A" : String(Math.round(Number(score) || 0));
+    if (typeof renderSemicircularAvionicsGaugeSvg === "function") {
+      const svgMarkup = renderSemicircularAvionicsGaugeSvg({
+        value: isUnverifiedOnly ? 0 : Math.max(0, Math.min(100, Number(score) || 0)),
+        max: 100,
+        displayValue: displayVal,
+        subLabel: "INTEGRITY",
+        theme,
+        accentHex,
+        width: 96,
+        height: 56,
+      });
+      if (typeof mountAvionicsSvg === "function") {
+        mountAvionicsSvg(wrap, svgMarkup);
+      }
+    }
+    wrap.createDiv({ cls: "cpa-ring-num is-sr-only " + toneCls, text: displayVal });
     if (isUnverifiedOnly) {
-      mk("cpa-ring-fg is-na", 18, { "stroke-dasharray": `0 ${circ}`, transform: "rotate(-90 24 24)" });
-      wrap.appendChild(svg);
-      wrap.createDiv({ cls: "cpa-ring-num is-na", text: "N/A" });
       wrap.setAttribute(
         "aria-label",
         (summary.sourceUnavailable || 0) > 0
           ? `0 of ${summary.quotes || summary.sourceUnavailable} quotes verified — source text unavailable`
           : "No sources or references could be verified yet"
       );
-      return;
+    } else {
+      wrap.setAttribute("aria-label", `Verification integrity score: ${displayVal} of 100`);
     }
-    const st = this.plugin && this.plugin.state;
-    const hasRet = Boolean(st && st.shield && st.shield.summary && (st.shield.summary.retracted || 0) > 0);
-    const toneCls = hasRet ? "is-bad" : score >= 90 ? "is-good" : score >= 60 ? "is-mid" : "is-bad";
-    mk("cpa-ring-fg " + toneCls, 18, { "stroke-dasharray": `${(circ * score) / 100} ${circ}`, transform: "rotate(-90 24 24)" });
-    wrap.appendChild(svg);
-    wrap.createDiv({ cls: "cpa-ring-num " + toneCls, text: String(score) });
   }
 }
 
@@ -2785,13 +2865,13 @@ class ConfirmModal extends Modal {
     });
     const head = uhead.rightEl;
     if (typeof appendBetaBadge === "function") {
-      appendBetaBadge(head, this.app, { sourcePluginId: "citation-provenance", sourcePluginName: "Citation Provenance Auditor" });
+      appendBetaBadge(head, this.app, { sourcePluginId: "citation-provenance", sourcePluginName: "Citation Provenance" });
     }
     if (typeof appendSuiteDoctorButton === "function") {
       appendSuiteDoctorButton(head, this.app, {
         compact: true,
         sourcePluginId: "citation-provenance",
-        sourcePluginName: "Citation Provenance Auditor",
+        sourcePluginName: "Citation Provenance",
       });
     }
     if (typeof openStudioGuideModal === "function") {
@@ -2812,7 +2892,7 @@ class ConfirmModal extends Modal {
         });
       });
     }
-    appendCpaAporiaAtelierMark(head, "Citation Provenance Auditor", { iconOnly: true, inModal: true });
+    appendCpaAporiaAtelierMark(head, "Citation Provenance", { iconOnly: true, inModal: true });
     this.contentEl.createEl("p", { text: `This sends ${this.count} DOI(s) from the audited note to ${this.hosts.join(" and ")}. Only DOIs are sent. No note text leaves your device.` });
     new Setting(this.contentEl)
       .addButton((b) => b.setButtonText("Check now").setCta().onClick(() => this.finish(true)))
@@ -2891,7 +2971,7 @@ class ProvenanceSettingTab extends PluginSettingTab {
       tone: "provenance",
       stageId: "l4",
       bentoSvg: renderProvenanceLogoBentoSVG(getCpaUiTheme(containerEl.ownerDocument)),
-      title: "Citation Provenance Auditor",
+      title: "Citation Provenance",
       subtitle: "Quote-to-PDF page verification, missing-reference detection, retractions & audit certificates",
       rightClass: "cpa-settings-brand-right",
     });
@@ -2899,14 +2979,14 @@ class ProvenanceSettingTab extends PluginSettingTab {
     if (typeof appendBetaBadge === "function") {
       appendBetaBadge(brandRight, this.app, {
         sourcePluginId: "citation-provenance",
-        sourcePluginName: "Citation Provenance Auditor Settings",
+        sourcePluginName: "Citation Provenance Settings",
       });
     }
     if (typeof appendSuiteDoctorButton === "function") {
       appendSuiteDoctorButton(brandRight, this.app, {
         compact: true,
         sourcePluginId: "citation-provenance",
-        sourcePluginName: "Citation Provenance Auditor Settings",
+        sourcePluginName: "Citation Provenance Settings",
       });
     }
     const settingsGuideBtn = brandRight.createEl("button", {
@@ -2919,7 +2999,7 @@ class ProvenanceSettingTab extends PluginSettingTab {
       obsidian.setTooltip(settingsGuideBtn, "Open Citation Provenance 60-Second Guide");
     }
     settingsGuideBtn.addEventListener("click", () => this.plugin.openQuickGuide(settingsGuideBtn));
-    appendCpaAporiaAtelierMark(brandRight, "Citation Provenance Auditor Settings", { iconOnly: true, pushedRight: false });
+    appendCpaAporiaAtelierMark(brandRight, "Citation Provenance Settings", { iconOnly: true, pushedRight: false });
 
     const s = this.plugin.settings;
     const save = () => this.plugin.saveSettings();
@@ -2950,10 +3030,14 @@ class ProvenanceSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Export & suite integration").setHeading();
     toggle("Ambient editor citation telemetry & hover PDF loupe", "Display quiet inline emerald/amber/crimson citation status pills, 1-click page Quick-Fix buttons, and hover source/PDF previews inside Markdown editors.", "enableAmbientGutter");
     toggle("Write audit_status frontmatter after audits", "Opt-in: save audit_status, audit_score, and audit_date into audited note YAML so Taxonomy Constellation and Research Radar show integrity status.", "writeAuditFrontmatter");
-    tagSet(new Setting(containerEl)
-      .setName("Right-sidebar layout with Zotero Desk")
-      .setDesc("Automatically split the right sidebar vertically when Zotero Desk Inspector is docked so both stay visible together.")
-      .addDropdown((d) =>
+    replaceSettingDropdownWithAvionicsSelect(
+      tagSet(
+        new Setting(containerEl)
+          .setName("Right-sidebar layout with Zotero Desk")
+          .setDesc("Automatically split the right sidebar vertically when Zotero Desk Inspector is docked so both stay visible together."),
+        "zoteroDeskSidebarLayout"
+      ),
+      (d) =>
         d
           .addOption("split-top", "Split above Zotero Desk (Recommended)")
           .addOption("split-bottom", "Split below Zotero Desk")
@@ -2962,8 +3046,9 @@ class ProvenanceSettingTab extends PluginSettingTab {
           .onChange(async (v) => {
             s.zoteroDeskSidebarLayout = v;
             await save();
-          })
-      ), "zoteroDeskSidebarLayout");
+          }),
+      { app: this.app }
+    );
     text("Certificate folder", "Where exported certificates are saved.", "certificateFolder", "Provenance Audits");
   }
 }
@@ -2973,26 +3058,34 @@ module.exports.default = ProvenancePlugin;
 
 function renderCpaModalHeader(modal, titleText, opts = {}) {
   const box = modal.contentEl;
-  modal.modalEl.addClass("cpa-branded-modal");
+  modal.modalEl?.addClass("cpa-branded-modal");
   if (modal.titleEl && modal.titleEl.parentElement) {
     modal.titleEl.empty();
   }
-  const head = box.createDiv({ cls: "cpa-aa-modal-head" });
-  const logo = head.createDiv({ cls: "cpa-modal-bento-logo" });
-  appendSafeLogoSvg(logo, renderProvenanceLogoBentoSVG(getCpaUiTheme(box.ownerDocument)));
-  head.createEl("h3", { text: titleText });
+  const theme = getCpaUiTheme(box.ownerDocument);
+  const uhead = renderUnifiedHeader(box, modal.app, {
+    variant: "modal",
+    inModal: true,
+    extraClass: "cpa-aa-modal-head",
+    tone: "provenance",
+    stageId: "l4",
+    bentoSvg: renderProvenanceLogoBentoSVG(theme),
+    title: titleText,
+    subtitle: opts.subtitle || "",
+  });
+  const headRight = uhead.rightEl;
   if (typeof appendBetaBadge === "function") {
-    appendBetaBadge(head, modal.app, { sourcePluginId: "citation-provenance", sourcePluginName: titleText });
+    appendBetaBadge(headRight, modal.app, { sourcePluginId: "citation-provenance", sourcePluginName: titleText });
   }
   if (typeof appendSuiteDoctorButton === "function") {
-    appendSuiteDoctorButton(head, modal.app, {
+    appendSuiteDoctorButton(headRight, modal.app, {
       compact: true,
       sourcePluginId: "citation-provenance",
       sourcePluginName: titleText,
     });
   }
   if (!opts.hideHelp && !/Guide/i.test(String(titleText || "")) && typeof openStudioGuideModal === "function") {
-    const helpBtn = head.createEl("button", {
+    const helpBtn = headRight.createEl("button", {
       type: "button",
       cls: "aa-guide-icon-btn is-compact",
       attr: {
@@ -3009,8 +3102,8 @@ function renderCpaModalHeader(modal, titleText, opts = {}) {
       });
     });
   }
-  appendCpaAporiaAtelierMark(head, titleText, { iconOnly: true, inModal: true });
-  return head;
+  appendCpaAporiaAtelierMark(headRight, titleText, { iconOnly: true, inModal: true });
+  return uhead.rootEl;
 }
 
 class ProvenanceQuickGuideModal extends Modal {
@@ -3057,7 +3150,7 @@ class ProvenanceQuickGuideModal extends Modal {
   onOpen() {
     const box = this.contentEl;
     box.empty();
-    renderCpaModalHeader(this, "Citation Provenance Auditor — 60-Second Guide");
+    renderCpaModalHeader(this, "Citation Provenance — 60-Second Guide");
     const isLight = box.ownerDocument && box.ownerDocument.body.classList.contains("theme-light");
     const tabs = [
       { id: "anatomy", label: "Visual Anatomy" },
@@ -3171,77 +3264,97 @@ class DocxAuditPickerModal extends Modal {
   onOpen() {
     const box = this.contentEl;
     box.empty();
-    const head = renderCpaModalHeader(this, "Audit Word (.docx) or LibreOffice (.odt) Manuscript");
-    const helpBtn = head.createEl("button", {
-      type: "button",
-      cls: "aa-guide-icon-btn is-compact",
-      attr: { "aria-label": "Toggle .docx / .odt Manuscript Audit Guide" },
+    this.modalEl?.addClass("cpa-docx-picker-modal");
+    renderCpaModalHeader(this, "Audit Word (.docx) or LibreOffice (.odt) Manuscript", {
+      subtitle: "Pure-JS offline PKZIP extractor parses document XML & embedded Zotero CSL_CITATION fields locally",
+      helpTab: "docx-formats",
     });
-    mountGuideQuestionIcon(helpBtn, 13);
-    if (typeof obsidian.setTooltip === "function") obsidian.setTooltip(helpBtn, "Show or hide 3-step .docx / .odt Offline Provenance Audit Guide");
-    const aaMark = head.querySelector(".cpa-aa-mark");
-    if (aaMark && aaMark.parentNode) aaMark.parentNode.insertBefore(helpBtn, aaMark);
 
-    const helpHost = box.createDiv({ cls: "cpa-modal-help-grid is-hidden" });
-    for (const [k, t, b] of [
-      ["1 · OFFLINE EXTRACT", "Reads .docx & .odt Locally", "Pure-JS PKZIP (STORE + DEFLATE) reads word/document.xml or content.xml directly on your device — zero uploads."],
-      ["2 · ZOTERO FIELDS", "Parses CSL_CITATION Codes", "Extracts embedded Zotero Word/LibreOffice citation fields, direct quotes, page locators, and reference lists automatically."],
-      ["3 · CERTIFICATE", "Verify & Export Audit Proof", "Checks every quoted span verbatim against your local PDFs/notes and lets you export a timestamped .md or .csv provenance certificate."],
-    ]) {
-      const c = helpHost.createDiv({ cls: "cpa-modal-help-card" });
-      c.createDiv({ cls: "cpa-modal-help-kicker", text: k });
-      c.createEl("strong", { text: t });
-      c.createDiv({ cls: "cpa-muted", text: b });
-    }
-    helpBtn.addEventListener("click", () => {
-      const hidden = helpHost.classList.toggle("is-hidden");
-      helpBtn.classList.toggle("is-active", !hidden);
-    });
-    box.createEl("p", {
-      text: "Pure-JS PKZIP (STORE + DEFLATE) extractor reads word/document.xml or content.xml plus embedded Zotero CSL_CITATION field codes directly on your device.",
-    });
     const binFiles = this.app.vault
       .getFiles()
       .filter((f) => f.extension.toLowerCase() === "docx" || f.extension.toLowerCase() === "odt");
 
+    let chosen = binFiles.length > 0 ? binFiles[0] : null;
+    const vaultCard = box.createDiv({ cls: "cpa-docx-plane-card" });
+    vaultCard.createDiv({ cls: "aa-engraved-section-head", text: "VAULT MANUSCRIPT (.DOCX / .ODT)" });
+    vaultCard.createDiv({
+      cls: "cpa-docx-card-desc",
+      text: binFiles.length > 0
+        ? "Select an exported or advisor-returned manuscript stored inside this vault."
+        : "No .docx or .odt manuscripts found in this vault — choose a local file from disk below.",
+    });
     if (binFiles.length > 0) {
-      let chosen = binFiles[0];
-      new Setting(box)
-        .setName("Vault .docx / .odt manuscript")
-        .setDesc("Audit an exported or advisor-returned manuscript stored inside this vault.")
-        .addDropdown((dd) => {
-          for (const f of binFiles) dd.addOption(f.path, f.path);
-          dd.setValue(chosen.path);
-          dd.onChange((v) => {
-            chosen = this.app.vault.getAbstractFileByPath(v);
-          });
-        })
-        .addButton((b) =>
-          b.setButtonText("Audit Selected Vault File").setCta().onClick(async () => {
-            if (chosen instanceof TFile) {
-              const buf = await this.app.vault.readBinary(chosen);
-              this.close();
-              await this.plugin.auditBinaryManuscript(new Uint8Array(buf), chosen.path);
-            }
-          })
-        );
+      const pickerRow = vaultCard.createDiv({ cls: "cpa-docx-picker-row" });
+      createAvionicsSelect(pickerRow, {
+        app: this.app,
+        cls: "cpa-docx-avio-select",
+        kicker: "VAULT",
+        heading: "SELECT VAULT .DOCX / .ODT MANUSCRIPT",
+        ariaLabel: "Vault .docx or .odt manuscript",
+        value: chosen.path,
+        options: binFiles.map((f) => ({
+          value: f.path,
+          label: f.name || f.path.split("/").pop(),
+          desc: f.path,
+          badge: f.extension.toUpperCase(),
+        })),
+        onChange: (v) => {
+          chosen = this.app.vault.getAbstractFileByPath(v);
+        },
+      });
     }
 
-    const diskRow = new Setting(box)
-      .setName("Or pick a local .docx / .odt file from disk")
-      .setDesc("Nothing leaves your computer.");
-    const inp = diskRow.controlEl.createEl("input", {
+    const diskCard = box.createDiv({ cls: "cpa-docx-plane-card" });
+    diskCard.createDiv({ cls: "aa-engraved-section-head", text: "LOCAL DISK MANUSCRIPT" });
+    diskCard.createDiv({
+      cls: "cpa-docx-card-desc",
+      text: "Pick any Word (.docx) or LibreOffice (.odt) draft from your computer — nothing leaves your device.",
+    });
+    const fileRow = diskCard.createDiv({ cls: "cpa-file-trigger-row" });
+    const inp = fileRow.createEl("input", {
+      cls: "cpa-hidden-file-input",
       attr: { type: "file", accept: ".docx,.odt" },
     });
+    const fileTriggerBtn = fileRow.createEl("button", {
+      type: "button",
+      cls: "cpa-btn cpa-file-trigger-btn",
+      text: "📂 Choose Local .docx/.odt…",
+    });
+    const fileReadout = fileRow.createSpan({
+      cls: "aa-lcd-readout cpa-file-lcd",
+      text: "No local file selected",
+    });
+    fileTriggerBtn.addEventListener("click", () => inp.click());
     inp.addEventListener("change", async () => {
       const f = inp.files && inp.files[0];
       if (!f) return;
+      fileReadout.textContent = f.name;
       const buf = await f.arrayBuffer();
       this.close();
       await this.plugin.auditBinaryManuscript(new Uint8Array(buf), f.name);
     });
 
-    new Setting(box).addButton((b) => b.setButtonText("Close").onClick(() => this.close()));
+    const footer = box.createDiv({ cls: "cpa-modal-footer" });
+    const closeBtn = footer.createEl("button", {
+      type: "button",
+      cls: "cpa-btn",
+      text: "Close",
+    });
+    closeBtn.addEventListener("click", () => this.close());
+    if (binFiles.length > 0) {
+      const auditVaultBtn = footer.createEl("button", {
+        type: "button",
+        cls: "cpa-btn is-primary-key",
+        text: "Audit Selected Vault File",
+      });
+      auditVaultBtn.addEventListener("click", async () => {
+        if (chosen instanceof TFile) {
+          const buf = await this.app.vault.readBinary(chosen);
+          this.close();
+          await this.plugin.auditBinaryManuscript(new Uint8Array(buf), chosen.path);
+        }
+      });
+    }
   }
   onClose() {
     this.contentEl.empty();
