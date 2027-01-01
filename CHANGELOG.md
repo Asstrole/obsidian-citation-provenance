@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.7.11] - 2027-01-01
+
+- Harmonized Citation Provenance GitHub README & citation metadata, plus synced 17-way Pipeline & Visual Studio Guide catalog (api._rev = 5).
+
 ## [1.7.10] - 2027-01-01
 
 - Unified Citation Provenance masthead naming parity with Zotero, 100% Wayland zero-<select> custom Avionics selectors, 4-Archetype Avionics de-pilling across claim cards & annunciators, and 41-module in-suite Component Picker parity.

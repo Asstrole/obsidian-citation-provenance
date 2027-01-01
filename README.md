@@ -6,16 +6,16 @@
 <br>
 <img src="docs/release-date-badge.svg" height="26" alt="Public Beta · Zotero 7–11 &amp; Obsidian">
 
-<h1>Citation Provenance Auditor</h1>
+<h1>Citation Provenance</h1>
 
 <img src="docs/layer-badge.svg" height="26" alt="L4 · AUDIT">
 
 <p><strong>Layer 4 · Verbatim Audit &amp; Claim Guard Suite Plugin for Aporia Atelier</strong><br>
-<sub>Obsidian (Desktop &amp; Mobile) · <code>v1.7.0</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/zotero-citation-provenance">Zotero 7–11 Edition</a></sub></p>
+<sub>Obsidian (Desktop &amp; Mobile) · <code>v1.7.11</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/zotero-citation-provenance">Zotero 7–11 Edition</a></sub></p>
 
 <p><sub><a href="https://github.com/Asstrole/obsidian-taxonomy-zotero-sync">L0 · Zotero Desk</a> · <a href="https://github.com/Asstrole/zotero-library-sentinel">L0 · Sentinel</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-notetaker">L1 · Note-Taker</a> · <a href="https://github.com/Asstrole/obsidian-qualitative-studio">L1.5 · Qualitative</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-triage">L2 · Triage</a> · <a href="https://github.com/Asstrole/obsidian-taxonomy-constellation">L3 · Constellation</a> · <a href="https://github.com/Asstrole/obsidian-evidence-loom">L3.5 · Loom</a> · <strong>L4 · Provenance</strong> · <a href="https://github.com/Asstrole/obsidian-atelier-organon">L5 · Organon</a> · <a href="https://github.com/Asstrole/obsidian-vault-fleet-sync">Fleet Sync</a> · <a href="https://github.com/Asstrole/aporia-atelier-mcp">MCP</a></sub></p>
 
-<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v170">What's New</a> · <a href="#install">Install</a> · <a href="#workflow">60s Demo &amp; Quick Start</a> · <a href="#what-it-checks">Features</a> · <a href="#network--privacy-disclosure">Privacy &amp; Security</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
+<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v1711">What's New</a> · <a href="#install">Install</a> · <a href="#workflow">60s Demo &amp; Quick Start</a> · <a href="#what-it-checks">Features</a> · <a href="#network--privacy-disclosure">Privacy &amp; Security</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
 
 </div>
 
@@ -39,6 +39,11 @@ Audit academic drafts and synthesis notes in Obsidian for **verbatim quote accur
 ![Provenance audit sidebar](docs/audit-sidebar.svg)
 
 ![Ambient CM6 Citation Telemetry Gutter & Hover PDF Loupe](docs/ambient-gutter-loupe.svg)
+
+### What's New in v1.7.11
+
+- **Harmonized `Citation Provenance` Display Name, Claim-Card Dual-Open `[⧉]` Pop-Outs & `100%` Wayland Zero-`<select>` Selectors:** Unified the user-facing plugin display name to **Citation Provenance** across Obsidian and Zotero, added joined **`[Open source | ⧉]`** & **`[Open PDF | ⧉]`** pop-out window clusters across audited claim cards, replaced all native HTML `<select>` controls with Dark/Light Avionics custom selectors (with Modal `Escape`-key popover isolation), and applied 4-Archetype Avionics de-pilling across claim cards & the `8-Lamp` Annunciator.
+- **Atomic `.tmp`/`.bak` Cross-Session `[🛒]` Atelier Cart Persistence & Upgraded `[?]` Studio Guides:** Synced crash-safe `.tmp`/`.bak` Atelier Cart persistence with `6-Bay` Studio Cards & 2-way latched `● ✓ Share Kit` certificate staging, synced the `41`-module in-suite Organon Component Picker, and refreshed in-suite `[?]` Visual Studio Guides.
 
 ### What's New in v1.7.0
 
@@ -161,14 +166,14 @@ Quote sources (vault PDFs, literature notes and folder, Zotero local API, ZotFlo
 Machine-readable citation metadata is available in [`CITATION.cff`](CITATION.cff) (used by GitHub's *Cite this repository* sidebar), and offline test scope plus Public Beta limitations are documented in [`TESTING.md`](TESTING.md).
 
 **APA 7th Edition (§10.10 Computer Software):**
-> Aporia Atelier. (2026). *Citation Provenance Auditor for Obsidian* (Version 1.7.0) [Computer software]. https://github.com/Asstrole/obsidian-citation-provenance
+> Aporia Atelier. (2026). *Citation Provenance for Obsidian* (Version 1.7.11) [Computer software]. https://github.com/Asstrole/obsidian-citation-provenance
 
 **BibTeX:**
 ```bibtex
 @software{aporia_atelier_obsidian_citation_provenance_2026,
   author  = {{Aporia Atelier}},
-  title   = {Citation Provenance Auditor for Obsidian},
-  version = {1.7.0},
+  title   = {Citation Provenance for Obsidian},
+  version = {1.7.11},
   year    = {2026},
   url     = {https://github.com/Asstrole/obsidian-citation-provenance},
   license = {MIT}
