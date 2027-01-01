@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.7.12] - 2027-01-01
+
+- **Single-Line Amber-Gold `CITATION PROVENANCE` Sidebar Accordion Bar:** Replaced the multi-row docked sidebar header with a compact `28px` `2.5px` Amber-Gold left-railed accordion bar (`[▾/▸] CITATION PROVENANCE ── [🛒N when N>0] [🗀]`), preserving the full `76×46` Bento masthead when opened as a center workspace tab.
+- **Content-Aware Sidebar Height Auto-Fit & Native Top-Tab Click-to-Fold:** Added natural-height rebalancing for bounded sidebar cards on disclosure toggle, dynamic `.status-bar` bottom clearance, illuminated `.aa-underline-tab.is-active` channel keys, and VS-Code-style click-to-fold on native Obsidian sidebar icon strips.
+
 ## [1.7.11] - 2027-01-01
 
 - Harmonized Citation Provenance GitHub README & citation metadata, plus synced 17-way Pipeline & Visual Studio Guide catalog (api._rev = 5).
